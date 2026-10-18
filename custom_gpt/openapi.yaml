@@ -1,0 +1,85 @@
+openapi: 3.1.0
+info:
+  title: ShikshaTrace Action
+  description: Scores each student prompt, updates mastery and returns an instruction for the tutor reply.
+  version: 0.1.0
+servers:
+  # TODO(member-4/5): replace with the static ngrok HTTPS URL
+  - url: https://YOUR-STATIC-DOMAIN.ngrok-free.app
+paths:
+  /api/v1/evaluate-prompt:
+    post:
+      operationId: evaluate_student_prompt
+      summary: Evaluate a student's message. Call this on every message before replying.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluateRequest"
+      responses:
+        "200":
+          description: Diagnosis and instruction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluateResponse"
+        "422":
+          description: Validation error
+components:
+  schemas:
+    EvaluateRequest:
+      type: object
+      required: [student_id, current_prompt]
+      properties:
+        student_id:
+          type: string
+          description: Code the student typed at the start of the chat, for example stu_101
+          pattern: "^[A-Za-z0-9_-]+$"
+          maxLength: 64
+        current_prompt:
+          type: string
+          description: The student's raw message
+          maxLength: 4000
+        chat_history_summary:
+          type: string
+          description: Short summary of the last 2 turns
+          maxLength: 2000
+    EvaluateResponse:
+      type: object
+      properties:
+        identified_concept_id: { type: integer, minimum: 0, maximum: 14 }
+        identified_concept_name: { type: string }
+        bottleneck_concept_id: { type: integer, minimum: 0, maximum: 14 }
+        bottleneck_concept_name: { type: string }
+        updated_mastery_vector:
+          type: array
+          items: { type: number, minimum: 0, maximum: 1 }
+          minItems: 15
+          maxItems: 15
+        prompt_level:
+          type: integer
+          minimum: 1
+          maximum: 4
+          description: 1 Answer Seeker, 2 Step Clarifier, 3 Concept Explorer, 4 Socratic Master
+        csi_score: { type: number, minimum: 0, maximum: 1 }
+        lis_score: { type: number, minimum: 0, maximum: 1 }
+        xp_awarded: { type: integer }
+        total_xp: { type: integer }
+        affect_state:
+          type: string
+          enum: [frustrated, confused, rushed, confident]
+        rl_action_type:
+          type: string
+          enum:
+            - ADVANCE_TOPIC
+            - REINFORCE_CURRENT
+            - REVIEW_PREREQUISITE
+            - BLOCK_LEAKAGE_WITH_SCAFFOLD
+            - SOCRATIC_MISCONCEPTION_DRILL
+        pedagogical_instruction:
+          type: string
+          description: Plain-English instruction the GPT must follow in its reply
+        suggested_upgrade_prompt:
+          type: string
+          description: Better version of the student's question, offered for bonus XP

@@ -1,0 +1,94 @@
+"""Slot engine: deterministic (action, bottleneck concept, affect) -> instruction for ChatGPT.
+
+Every template forbids the final answer. Misconception and Socratic question come from q_matrix.json.
+"""
+from shared.concepts import CONCEPT_NAMES, get_concept, get_prerequisites
+from shared.constants import AffectState, RLAction
+
+_TONE = {
+    AffectState.FRUSTRATED: "Open with one warm, calming sentence that acknowledges the student's frustration.",
+    AffectState.CONFUSED: "Open by reassuring the student that being confused here is normal and fixable.",
+    AffectState.RUSHED: "Briefly acknowledge the time pressure, then kindly slow the student down.",
+    AffectState.CONFIDENT: "Open by praising the student's clear thinking in one sentence.",
+}
+
+_RULES = (
+    "Rules: do NOT give the final answer or compute the result for the student; "
+    "never agree with a wrong step; end with exactly one guiding question."
+)
+
+# Concept ids per chapter, used to pick the "next" concept for ADVANCE_TOPIC
+_CHAPTER_ENDS = (4, 9, 14)
+
+
+def _label(concept_id: int) -> str:
+    c = get_concept(concept_id)
+    return f"{c['name']} ({c['description']})"
+
+
+def _next_concept(concept_id: int) -> int:
+    return concept_id if concept_id in _CHAPTER_ENDS else concept_id + 1
+
+
+def build_instruction(
+    action: RLAction,
+    bottleneck_id: int,
+    affect: AffectState,
+    concept_id: int | None = None,
+    step_verified: bool = True,
+) -> str:
+    """Plain-English instruction ChatGPT must follow in its reply."""
+    c = get_concept(bottleneck_id)
+
+    if action == RLAction.ADVANCE_TOPIC:
+        nxt = get_concept(_next_concept(bottleneck_id))
+        body = (
+            f"The student is ready to move on. Introduce {_label(nxt['id'])} with a slightly harder question "
+            f"and ask how they would begin. Useful guiding question: {nxt['socratic_question']}"
+        )
+    elif action == RLAction.REINFORCE_CURRENT:
+        body = (
+            f"Give one similar practice problem on {_label(bottleneck_id)} and ask the student to write only "
+            f"their first step. Useful guiding question: {c['socratic_question']}"
+        )
+    elif action == RLAction.REVIEW_PREREQUISITE:
+        prereqs = get_prerequisites(bottleneck_id)
+        target = get_concept(prereqs[0]) if prereqs else c
+        body = (
+            f"Step back to the prerequisite {_label(target['id'])}. Do not continue the current problem yet. "
+            f"Ask: {target['socratic_question']}"
+        )
+    elif action == RLAction.BLOCK_LEAKAGE_WITH_SCAFFOLD:
+        body = (
+            f"Politely refuse the full solution or shortcut, and explain that you will guide them step by step. "
+            f"Ask only for the Step 1 setup on {_label(bottleneck_id)}. Useful guiding question: {c['socratic_question']}"
+        )
+    else:  # SOCRATIC_MISCONCEPTION_DRILL
+        body = (
+            f"A likely misconception on {_label(bottleneck_id)}: {c['common_misconception']} "
+            f"Do not state the correction. Give one empathetic micro-hint and ask: {c['socratic_question']}"
+        )
+
+    parts = [_TONE[affect], body]
+    if not step_verified:
+        parts.append("The student's step could not be verified, so ask them to show their step in writing first.")
+    parts.append(_RULES)
+    return " ".join(parts)
+
+
+def build_upgrade_prompt(level: int, concept_id: int) -> str:
+    """A better version of the student's question, offered for bonus XP (empty at Level 4)."""
+    name = CONCEPT_NAMES[concept_id]
+    if level == 1:
+        return (
+            f"I am working on {name}. Here is my first step: [write your step]. "
+            f"Can you check if my setup is right without solving it? (+50 bonus XP)"
+        )
+    if level == 2:
+        return (
+            f"On {name} I did [your step] because [your reason]. "
+            f"Can you tell me which rule I should double-check? (+50 bonus XP)"
+        )
+    if level == 3:
+        return f"On {name} I think [your hypothesis]. Can you test my reasoning with a question? (+50 bonus XP)"
+    return ""
