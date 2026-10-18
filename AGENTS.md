@@ -44,3 +44,4 @@ pytest                                                 # all tests, including te
 2. Never commit secrets. Use `.env.example` for variable names only.
 3. Never give final answers in tutor outputs.
 4. **GIT RULE: Never run `git commit` or `git push`. After completing any feature implementation, scaffolding task, or bug fix, simply output a suggested one-line commit message at the end of your response.**
+5. **STATE PERSISTENCE: Always update `PROJECT_STATE.md` in the root of the repository whenever modifying the project or adding a new feature, so future agents have up-to-date context.**
