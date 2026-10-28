@@ -1,23 +1,24 @@
-"""Slot engine: deterministic (action, bottleneck concept, affect) -> instruction for ChatGPT.
+"""Slot engine: deterministic (action, culprit/bottleneck concept, affect) -> natural language instructions.
 
-Every template forbids the final answer. Misconception and Socratic question come from q_matrix.json.
+Generates:
+1. `pedagogical_instruction`: Instruction ChatGPT must follow in its reply (empathy, hint, never final answer).
+2. `suggested_upgrade_prompt`: Socratic prompt upgrade offered to the student for bonus XP.
 """
 from shared.concepts import CONCEPT_NAMES, get_concept, get_prerequisites
 from shared.constants import AffectState, RLAction
 
-_TONE = {
+_TONE: dict[AffectState, str] = {
     AffectState.FRUSTRATED: "Open with one warm, calming sentence that acknowledges the student's frustration.",
     AffectState.CONFUSED: "Open by reassuring the student that being confused here is normal and fixable.",
     AffectState.RUSHED: "Briefly acknowledge the time pressure, then kindly slow the student down.",
     AffectState.CONFIDENT: "Open by praising the student's clear thinking in one sentence.",
 }
 
-_RULES = (
+_RULES: str = (
     "Rules: do NOT give the final answer or compute the result for the student; "
     "never agree with a wrong step; end with exactly one guiding question."
 )
 
-# Concept ids per chapter, used to pick the "next" concept for ADVANCE_TOPIC
 _CHAPTER_ENDS = (4, 9, 14)
 
 
@@ -31,13 +32,18 @@ def _next_concept(concept_id: int) -> int:
 
 
 def build_instruction(
-    action: RLAction,
+    action: RLAction | str,
     bottleneck_id: int,
-    affect: AffectState,
+    affect: AffectState | str,
     concept_id: int | None = None,
     step_verified: bool = True,
 ) -> str:
-    """Plain-English instruction ChatGPT must follow in its reply."""
+    """Deterministic plain-English pedagogical instruction for ChatGPT."""
+    if isinstance(action, str):
+        action = RLAction(action)
+    if isinstance(affect, str):
+        affect = AffectState(affect)
+
     c = get_concept(bottleneck_id)
 
     if action == RLAction.ADVANCE_TOPIC:
@@ -63,11 +69,13 @@ def build_instruction(
             f"Politely refuse the full solution or shortcut, and explain that you will guide them step by step. "
             f"Ask only for the Step 1 setup on {_label(bottleneck_id)}. Useful guiding question: {c['socratic_question']}"
         )
-    else:  # SOCRATIC_MISCONCEPTION_DRILL
+    elif action == RLAction.SOCRATIC_MISCONCEPTION_DRILL:
         body = (
             f"A likely misconception on {_label(bottleneck_id)}: {c['common_misconception']} "
             f"Do not state the correction. Give one empathetic micro-hint and ask: {c['socratic_question']}"
         )
+    else:
+        body = f"Guide the student through {_label(bottleneck_id)}. Ask: {c['socratic_question']}"
 
     parts = [_TONE[affect], body]
     if not step_verified:
@@ -77,7 +85,7 @@ def build_instruction(
 
 
 def build_upgrade_prompt(level: int, concept_id: int) -> str:
-    """A better version of the student's question, offered for bonus XP (empty at Level 4)."""
+    """Generate upgraded prompt suggestion offered for bonus XP (empty at Level 4)."""
     name = CONCEPT_NAMES[concept_id]
     if level == 1:
         return (
@@ -92,3 +100,27 @@ def build_upgrade_prompt(level: int, concept_id: int) -> str:
     if level == 3:
         return f"On {name} I think [your hypothesis]. Can you test my reasoning with a question? (+50 bonus XP)"
     return ""
+
+
+class SlotEngine:
+    """Class wrapper for slot engine translation."""
+
+    def generate(
+        self,
+        action: RLAction | str,
+        bottleneck_id: int,
+        affect: AffectState | str,
+        prompt_level: int = 1,
+        concept_id: int | None = None,
+        step_verified: bool = True,
+    ) -> tuple[str, str]:
+        cid = concept_id if concept_id is not None else bottleneck_id
+        instruction = build_instruction(
+            action=action,
+            bottleneck_id=bottleneck_id,
+            affect=affect,
+            concept_id=cid,
+            step_verified=step_verified,
+        )
+        upgrade_prompt = build_upgrade_prompt(level=prompt_level, concept_id=cid)
+        return instruction, upgrade_prompt

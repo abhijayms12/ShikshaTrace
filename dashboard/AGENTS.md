@@ -8,6 +8,6 @@
 Keep the offline fallback in `src/mockProfile.js`. Do not edit `shared/`. Never run `git commit` or `git push`; suggest a one-line commit message instead.
 
 **Definition of done:** KPI cards, 15-concept HUD, prerequisite graph and XP history work against the live backend; `npm run build` passes;
-the Custom GPT calls the Action on every message in a 20-message stress test and never reveals answers; the privacy page is public.
+the ChatGPT plugin (via MCP server or Action) calls the evaluation pipeline on every message and never reveals answers; the privacy page is public.
 
 **Commands:** `cd dashboard && npm install && npm run dev` (proxy to `localhost:8000`).

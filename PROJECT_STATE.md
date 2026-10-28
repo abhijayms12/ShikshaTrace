@@ -6,10 +6,13 @@
 ---
 
 ## 1. Executive Summary
-- **Current Phase:** Phase 1 — Scaffold Complete & Operational (Day 1-2 Milestone Achieved).
-- **Core Status:** Complete monorepo scaffold in place with deterministic mocks, end-to-end working pipeline, FastAPI backend, React (Vite) live dashboard, and 43 passing contract/unit tests.
-- **Git HEAD:** `main` branch initialized and pushed.
-- **Next Primary Objective:** Begin parallel development of real modules across Member 1 (`ml/glasskt/`), Member 2 (`ml/pathforge/`), Member 3 (`evaluator/`), Member 4 (`backend/` persistence & logging), and Member 5 (`custom_gpt/` & `dashboard/`).
+- **Current Phase:** Phase A (Part 4: Backend, State Store, Pipeline Orchestration & Slot Engine) Complete & Verified.
+- **Architectural Paradigm:** **Dual-Mode Architecture**
+  - **Mode 1 (Primary / Teaching):** ChatGPT Plugin via Model Context Protocol (MCP) Server (`backend/app/mcp_server.py`, runnable via stdio or `/mcp` JSON-RPC). Future-proof replacement for retiring Custom GPT Actions.
+  - **Mode 2 (Demonstration & Analytics):** Live React companion dashboard (Vite + Recharts on port 5173) for teacher oversight, demonstration, and telemetry.
+- **Core Status:** Production-ready backend orchestration layer under `backend/app/`, Pydantic Settings configuration, robust State Store (In-Memory + Upstash Redis), Slot Engine natural language translator, and full MCP server.
+- **Test Suite Status:** **49 tests passing** across contract, backend unit, MCP server, and ML mock suites.
+- **Git Status:** Ready for commit (Staged changes pending user review; no git commit/push run automatically per strict rules).
 
 ---
 
@@ -17,17 +20,18 @@
 
 | Component | Owner | State | Tech Stack | Notes & Next Actions |
 |---|---|---|---|---|
-| **Shared Contracts** | Whole Team | **Completed** (Locked) | Python / Pydantic v2 | 15 concepts (0-14), 5 RL actions, XP formula, scoring rules, `PromptEvaluator`, `MasteryEngine`, and `Scheduler` Protocols. |
-| **Q-Matrix (`data/q_matrix.json`)** | Member 3 | **Draft Completed** | JSON | All 15 micro-concepts populated with prerequisites, common misconceptions, and Socratic questions. Member 3 to verify edges & add gold solutions. |
+| **Shared Contracts** | Whole Team | **Completed** (Locked) | Python / Pydantic v2 | 15 concepts (0-14), 5 RL actions, XP formula, scoring rules, `PromptEvaluator`, `MasteryEngine`, and `Scheduler` Protocols. Includes `PromptEvaluationRequest`/`Response` aliases. |
+| **Q-Matrix (`data/q_matrix.json`)** | Member 3 | **Draft Completed** | JSON | All 15 micro-concepts populated with prerequisites, common misconceptions, and Socratic questions. |
 | **Evaluator Engine** | Member 3 | **Mock Operational** | Python (Mock regex/heuristic) | `evaluator/mock.py` working. Real `GroqPromptEvaluator`, `verifier.py` (SymPy), and Groq client stubbed in `evaluator/`. |
 | **GlassKT Engine** | Member 1 | **Mock Operational** | Python (Mock heuristic) | `ml/glasskt/mock.py` working. PyTorch model, Rasch embeddings, monotonic decay attention, and training scripts stubbed in `ml/glasskt/`. |
 | **PathForge RL Scheduler** | Member 2 | **Mock Operational** | Python (Mock heuristic) | `ml/pathforge/mock.py` working. Gymnasium environment (`env.py`), PPO trainer (`train.py`), and inference stubbed in `ml/pathforge/`. |
-| **FastAPI Backend** | Member 4 | **Operational** | FastAPI, Uvicorn, Pydantic v2 | Endpoints `/health`, `/api/v1/evaluate-prompt`, `/api/v1/student/{id}/profile`, `/api/v1/student/{id}/reset` fully functioning. |
-| **Pipeline & Slot Engine** | Member 4 | **Operational** | Python | End-to-end pipeline handles evaluator -> GlassKT -> PathForge -> slot engine. Dynamic fallback to mocks via `DEMO_MODE=true` and flags `USE_REAL_*`. |
-| **State Store** | Member 4 | **Operational** | In-Memory (default) / Redis | `InMemoryStateStore` and `RedisStateStore` (`student:{id}:mastery` key) ready. PostgreSQL/SQLite logging to be added. |
+| **FastAPI Backend & MCP Host** | Member 4 | **Production Ready** | FastAPI, Uvicorn, Pydantic Settings | Endpoints `/health`, `/api/v1/evaluate-prompt`, `/api/v1/student/{id}/profile`, `/api/v1/student/{id}/reset`, and `/mcp` (JSON-RPC 2.0). |
+| **MCP Server (`mcp_server.py`)** | Member 4 & 5 | **Operational** | Python JSON-RPC 2.0 | Tools `evaluate_student_prompt`, `get_student_profile`, `reset_student_state`, `get_concept_info`. Supports stdio & HTTP. |
+| **Pipeline & Slot Engine** | Member 4 | **Operational** | Python | `OrchestrationPipeline` and `SlotEngine`. Chaining: Evaluator -> XP calculation -> GlassKT -> PathForge -> Guardrail -> Slot Engine -> State Store. |
+| **State Store** | Member 4 | **Operational** | In-Memory & Upstash Redis | Key format strictly `student:{student_id}:mastery`. Cold start (mastery [0.50]*15, XP 0, streak 0). Full contract rules: unverifiable (-1) preserves mastery & streak, 0 increments streak, 1 resets streak. |
 | **Analytics Dashboard** | Member 5 | **Operational** | React 18, Vite, Recharts, CSS | KPI cards, 15-concept HUD, interactive SVG prerequisite graph, and XP history table. Auto-refreshing every 3s with offline mock fallback. |
-| **Custom GPT Specs** | Member 5 | **Operational** | OpenAPI 3.1, Markdown | Prompt instructions (`custom_gpt/instructions.md`), OpenAPI 3.1 action schema (`openapi.yaml`), and privacy policy (`PRIVACY.md`) ready. |
-| **Contract & Unit Tests** | Whole Team | **43 Passing Tests** | PyTest, HTTPX | Tests contract compliance, cold start, handbook examples 1 & 2, XP formulas, level boundaries, and unverifiable step rules. |
+| **Custom GPT / Plugin Config** | Member 5 | **Operational** | MCP Specs, OpenAPI 3.1, Markdown | Prompt instructions (`custom_gpt/instructions.md`), OpenAPI 3.1 action schema (`openapi.yaml`), privacy policy (`PRIVACY.md`), and MCP tool schemas. |
+| **Contract & Unit Tests** | Whole Team | **49 Passing Tests** | PyTest, HTTPX | 28 contract tests + 5 backend app tests + 4 slot engine tests + 3 MCP tests + 9 mock module tests. |
 
 ---
 
@@ -44,13 +48,17 @@
 3. **Student Profile & Cold-Start:**
    - Unseen students start with 0.50 mastery across all 15 concepts, 0 XP, and 0 error streak.
    - Profile state updates and persists across turns; reset endpoint cleans student state.
-4. **React Dashboard:**
+4. **Dual-Mode MCP Integration:**
+   - `python -m backend.app.mcp_server` connects directly via stdio JSON-RPC 2.0 to LLM clients.
+   - `/mcp` POST endpoint in FastAPI serves JSON-RPC 2.0 tool calls over HTTP.
+5. **React Dashboard:**
    - Vite server running on port 5173 with API proxy to port 8000. Production build tested and verified (`dist/` generated).
 
 ---
 
 ## 4. Key Decisions & Architectural Invariants
 
+- **Dual-Mode Architecture:** Shifted from retiring Custom GPT Actions to: (1) ChatGPT plugin / agent integration via Model Context Protocol (MCP) server, and (2) React dashboard on port 5173 for demo and monitoring.
 - **15 Micro-Concepts:** Concept IDs 0 through 14 locked in `shared/concepts.py` and `data/q_matrix.json`.
 - **5 RL Actions:** `ADVANCE_TOPIC`, `REINFORCE_CURRENT`, `REVIEW_PREREQUISITE`, `BLOCK_LEAKAGE_WITH_SCAFFOLD`, `SOCRATIC_MISCONCEPTION_DRILL`.
 - **Unverifiable Step Rule:** If `is_step_correct == -1`, mastery vector and error streak **must NOT** be altered.
@@ -75,10 +83,9 @@
   - Add SymPy-grounded verification in `verifier.py`.
   - Generate 500-item adversarial benchmark and audit runner in `benchmark/`.
 - **Member 4 (`backend/`):**
-  - Expose FastAPI server over static ngrok domain for ChatGPT Action testing.
   - Integrate persistent PostgreSQL/SQLite logging for interaction traces alongside Upstash Redis.
   - Benchmark component latencies (Redis <5ms, inference <10ms).
 - **Member 5 (`dashboard/`, `custom_gpt/`):**
-  - Configure Custom GPT on OpenAI platform using `custom_gpt/instructions.md` and `custom_gpt/openapi.yaml`.
-  - Host `custom_gpt/PRIVACY.md` publicly (e.g. GitHub Pages).
+  - Connect ChatGPT MCP client to the ShikshaTrace MCP server.
   - Multi-turn stress testing with 20 prompts (Hinglish + adversarial pushback).
+  - Small pilot with 5-10 Class 10 students.

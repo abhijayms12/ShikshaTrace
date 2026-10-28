@@ -8,3 +8,5 @@ node_modules/
 dashboard/dist/
 *.log
 .DS_Store
+prompt.md
+prompt (2).md

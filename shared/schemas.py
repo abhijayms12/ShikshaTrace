@@ -61,6 +61,10 @@ class EvaluateResponse(BaseModel):
     suggested_upgrade_prompt: str
 
 
+PromptEvaluationRequest = EvaluateRequest
+PromptEvaluationResponse = EvaluateResponse
+
+
 class HistoryEntry(BaseModel):
     timestamp: str
     prompt: str

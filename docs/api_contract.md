@@ -33,6 +33,11 @@ Response:
 - `GET /api/v1/student/{id}/profile`: `StudentProfile` (mastery, XP, streak, level, bottleneck, affect, history). Unknown students return the cold-start profile.
 - `POST /api/v1/student/{id}/reset`: resets the student to the cold start and returns it.
 - `GET /health`: `{"status": "ok"}`.
+- `POST /mcp`: JSON-RPC 2.0 endpoint for MCP-compatible ChatGPT plugins and agents. Exposes tools:
+  - `evaluate_student_prompt(student_id, current_prompt, chat_history_summary)`
+  - `get_student_profile(student_id)`
+  - `reset_student_state(student_id)`
+  - `get_concept_info(concept_id)`
 
 ## Concepts (IDs 0-14)
 

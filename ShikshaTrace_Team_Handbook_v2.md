@@ -2,13 +2,15 @@
 
 *What we are building and who builds what.*
 
-CBSE Class 10 Maths | 15 micro-concepts | Custom GPT Action + FastAPI + Dashboard
+CBSE Class 10 Maths | 15 micro-concepts | ChatGPT MCP Plugin + FastAPI + React Dashboard (Dual-Mode Architecture)
 
 ---
 
 ## 1. The idea in one paragraph
 
-ShikshaTrace is a **Socratic maths tutor inside ChatGPT**. Instead of grading a student only after a final answer, we treat **the way they ask the question** as the diagnostic signal. A student's prompt tells us which concept they are missing, whether they are fishing for the answer, and how frustrated they feel. A Python backend scores every prompt, updates the student's mastery of 15 concepts, picks a teaching move, and tells ChatGPT exactly how to respond: with empathy, a hint, and never the final answer. (We pivoted from a browser extension to a Custom GPT Action after Phase 1 feedback from faculty mentors and our industry expert.)
+ShikshaTrace is a **Socratic maths tutor inside ChatGPT**. Instead of grading a student only after a final answer, we treat **the way they ask the question** as the diagnostic signal. A student's prompt tells us which concept they are missing, whether they are fishing for the answer, and how frustrated they feel. A Python backend scores every prompt, updates the student's mastery of 15 concepts, picks a teaching move, and tells ChatGPT exactly how to respond: with empathy, a hint, and never the final answer. 
+
+*(Architecture Note: With OpenAI retiring legacy Custom GPT Actions, ShikshaTrace uses a future-proof **Dual-Mode Architecture**: Mode 1 connects ChatGPT via a Model Context Protocol (MCP) server (`backend/app/mcp_server.py` and `/mcp` JSON-RPC) so ChatGPT natively invokes Socratic diagnostic tools on every turn; Mode 2 provides a live companion React dashboard (Vite + Recharts) for classroom demonstration, teacher analytics, and visual tracking.)*
 
 ## 2. Four objectives
 
@@ -21,11 +23,11 @@ ShikshaTrace is a **Socratic maths tutor inside ChatGPT**. Instead of grading a 
 
 ## 3. What happens on every student message
 
-1. Student types a maths doubt in the Custom GPT. The GPT must call our API **before** replying.
+1. Student types a maths doubt in ChatGPT. ChatGPT calls the ShikshaTrace tool (via MCP or REST) **before** replying.
 2. **Member 3's engine** reads the prompt: concept, was the step correct, specificity (CSI), cheating intent (LIS), emotion, level, XP.
 3. **Member 1's GlassKT** updates the 15-concept mastery vector and finds the bottleneck concept (c*).
 4. **Member 2's PathForge** picks one of 5 teaching actions. **Member 4's slot engine** turns it into a plain-English instruction.
-5. ChatGPT shows the XP badge, replies Socratically (no final answer), and suggests an upgraded prompt. **Member 5's dashboard** updates live.
+5. ChatGPT shows the XP badge, replies Socratically (no final answer), and suggests an upgraded prompt. **Member 5's React dashboard** updates live via polling.
 
 > **Golden rules for the whole team**
 >
@@ -36,36 +38,44 @@ ShikshaTrace is a **Socratic maths tutor inside ChatGPT**. Instead of grading a 
 
 ---
 
-## 4. System architecture
+## 4. System architecture (Dual-Mode Architecture)
 
 ```mermaid
 flowchart TD
-    A["OpenAI ChatGPT (Custom GPT)<br/>Student asks a doubt. The GPT is forced to call our Action<br/>on every message (HTTPS POST, OpenAPI 3.1)"]
-    subgraph B["FastAPI backend server (Member 4), reached via ngrok HTTPS"]
+    subgraph Mode1["Mode 1: Socratic Interaction (Primary)"]
+        A["ChatGPT (Plugin / Agent via MCP)<br/>Student asks doubt. ChatGPT invokes<br/>evaluate_student_prompt on MCP Server"]
+    end
+    subgraph B["FastAPI Backend Server & MCP Host (Member 4)"]
         direction LR
-        B1["A. Prompt and Affect Engine (Member 3)<br/>Groq Llama-3.3-70B: concept, correctness,<br/>CSI, LIS, emotion, level, XP"]
-        B2["B. GlassKT Engine (Member 1)<br/>Loads mastery vector from Redis,<br/>updates it, finds bottleneck c*"]
-        B3["C. PathForge + Slot Engine (Members 2 and 4)<br/>PPO picks an action; slot engine<br/>writes the instruction"]
+        MCP["MCP Server (JSON-RPC 2.0)<br/>stdio or POST /mcp"]
+        REST["REST API<br/>/api/v1/evaluate-prompt<br/>/api/v1/student/{id}/profile"]
+        B1["A. Prompt & Affect Engine (M3)<br/>Groq Llama-3.3-70B: concept, CSI, LIS"]
+        B2["B. GlassKT Engine (M1)<br/>Mastery vector update & bottleneck c*"]
+        B3["C. PathForge + Slot Engine (M2 & M4)<br/>PPO action & plain-English prompt"]
+        MCP --> B1
+        REST --> B1
         B1 --> B2 --> B3
     end
-    C["ChatGPT Socratic response<br/>XP badge, empathy, hint, never the answer,<br/>suggests a +50 XP upgraded prompt"]
-    D["Companion web dashboard (Member 5)<br/>Live 15-concept mastery bars, XP history,<br/>leaderboard, prerequisite graph"]
-    A --> B
-    B --> C
-    B --> D
+    subgraph Mode2["Mode 2: Analytics & Demo (Demonstration)"]
+        D["Companion React Dashboard (Member 5)<br/>Live 15-concept HUD, prerequisite graph,<br/>XP history (polls /profile every 3s)"]
+    end
+    C["ChatGPT Socratic Response<br/>XP badge, empathy, hint, never the answer,<br/>+50 XP prompt upgrade"]
+    A --> MCP
+    B3 --> C
+    D -->|"GET /profile"| REST
 ```
 
 ## 5. Technology stack
 
 | Layer | Technology | Why we use it |
 |---|---|---|
-| **Chat front end** | OpenAI Custom GPT + Actions | Official, privacy-compliant chat UI; talks to our API through an OpenAPI 3.1 spec |
-| **Dashboard** | Streamlit, or React + Recharts | Students and teachers track XP, badges and mastery charts |
-| **Backend** | FastAPI + Uvicorn + ngrok | Async Python server linking ChatGPT to our models and databases |
+| **Chat & Agent Front End** | ChatGPT Plugin via MCP Server | Modern, future-proof Model Context Protocol replacing retiring Custom GPT Actions; runs via stdio or `/mcp` |
+| **Demo & Analytics Dashboard** | React + Vite + Recharts | Students and teachers track live XP, badges, prerequisite graph, and mastery charts |
+| **Backend & Orchestration** | FastAPI + Uvicorn + Pydantic v2 | Async Python server linking ChatGPT to our models and state store |
 | **Prompt and affect parser** | Groq Cloud API + Pydantic | Fast (under 200 ms) structured JSON extraction of concept, sentiment and scores |
 | **Knowledge tracing** | PyTorch 2.x + pyKT-toolkit | Train and run GlassKT (attention + IRT) |
 | **Reinforcement learning** | Gymnasium + Stable-Baselines3 | Simulator and PPO/DQN training for PathForge |
-| **Storage** | Upstash Redis + PostgreSQL | Redis caches live mastery vectors (under 5 ms); PostgreSQL stores full logs |
+| **Storage** | Upstash Redis + In-Memory Fallback | Redis caches live mastery vectors (`student:{id}:mastery`); in-memory fallback for local demos |
 
 ## 6. Team at a glance
 
@@ -74,8 +84,8 @@ flowchart TD
 | **Member 1** | GlassKT and diagnostic engine | `glasskt_weights.pt` + `glasskt_inference.py` |
 | **Member 2** | PathForge RL and simulator | Gymnasium environment + `pathforge_ppo.zip` |
 | **Member 3** | Prompt evaluator, affect and benchmark | `prompt_evaluator.py`, `q_matrix.json`, 500-item dataset |
-| **Member 4** | Backend, database and slot engine | FastAPI server, Redis/PostgreSQL, slot engine, OpenAPI spec |
-| **Member 5** | Custom GPT and analytics dashboard | Configured Custom GPT Action + Streamlit/React dashboard |
+| **Member 4** | Backend, database, pipeline & slot engine | FastAPI server, Redis state store, slot engine, MCP server |
+| **Member 5** | MCP client integration & React dashboard | Configured MCP plugin client + React analytics dashboard |
 
 ---
 
@@ -349,31 +359,32 @@ Read these once and you will understand the whole pipeline.
 
 ---
 
-## Member 5: Custom GPT and Analytics Dashboard Lead
+## Member 5: ChatGPT MCP Client & Analytics Dashboard Lead
 
-**Goal.** Own what evaluators see: the Custom GPT that students chat with, and the live dashboard that sits beside it. You are the visual face of the product.
+**Goal.** Own what evaluators and users see: the ChatGPT interaction interface (transitioned to Model Context Protocol / MCP) and the live React analytics dashboard for real-time visualization. You represent the Dual-Mode user experience.
 
 **Deliverables**
-- Configured Custom GPT named **ShikshaTrace: CBSE Class 10 Math Companion** with the backend Action attached
-- Student and teacher dashboard (Streamlit or React) refreshing every 3 seconds
-- Public privacy policy page (required by OpenAI for Actions)
+- ChatGPT MCP Client / Plugin integration connected to the ShikshaTrace MCP Server (`backend/app/mcp_server.py`)
+- Live student and teacher companion dashboard in React (Vite + Recharts) refreshing every 3 seconds
+- Public privacy policy page (`custom_gpt/PRIVACY.md`)
+- Pilot results from 5 to 10 real Class 10 students
 
 **Tools**
-- OpenAI GPT Builder (one ChatGPT Plus/Team account)
-- Streamlit, or React + Vite + Tailwind + Recharts; plotly, requests
-- Host on Streamlit Community Cloud, Vercel or localhost
+- ChatGPT Plugin / MCP developer environment (MCP client tools)
+- React 18 + Vite + Recharts
+- Localhost (port 5173 with proxy to 8000) or Vercel hosting
 
 **Data**
 - Live JSON from `GET /api/v1/student/{id}/profile`
-- A local fallback JSON file for offline testing
+- Standalone MCP tool calls (`evaluate_student_prompt`, `get_student_profile`)
+- Local fallback mock data (`src/mockProfile.js`) for offline demonstration
 
 **Build steps**
-
-1. **Configure the GPT.** In the GPT editor, create the GPT with this name and paste the instructions. Five rules: (1) ask the student once for their Student ID and reuse it on every call (ChatGPT does not pass user identity to Actions); (2) call the evaluate_student_prompt Action on *every* message before replying; (3) never dump final answers or full homework derivations; (4) show XP, level and total XP as a badge at the very top; (5) follow the returned pedagogical_instruction exactly, match the tone to affect_state, and show the suggested upgrade prompt at the bottom for Levels 1 and 2. Send the final prompt text to Member 3 by Day 2.
-2. **Connect the Action.** Click Create new action and paste Member 4's OpenAPI 3.1 schema (pointing at the static ngrok HTTPS URL). In Preview, ask a Class 10 question, choose Always Allow, and check ChatGPT calls the backend and replies Socratically. **Stress-test compliance:** send 20 varied messages (including Hinglish and pushback) and tighten the instructions until the Action is called every time and the answer is never revealed.
-3. **Build the dashboard.** Because ChatGPT is only text, build the visual side panel (components below). Design against a hardcoded mock JSON on Days 1 to 2, then link to Member 4's server on Day 3.
-4. **Publish a privacy page.** Host a one-page PRIVACY.md on GitHub Pages (about 2 minutes).
-5. **Run a small pilot (Days 11 to 14).** Have 5 to 10 real Class 10 students use the GPT for one short session each. Record prompt levels, CSI and LIS over time, plus a one-line usability note. This is the real-student check for the paper.
+1. **Configure MCP Server Integration.** Set up ChatGPT / client agent to communicate with the ShikshaTrace MCP Server via stdio or `/mcp` JSON-RPC. Enforce five core Socratic rules: (1) maintain student ID across turns; (2) invoke `evaluate_student_prompt` before generating each assistant response; (3) never dump final answers or complete calculations; (4) display XP badge and prompt tier at the top; (5) adhere strictly to `pedagogical_instruction` and tone.
+2. **Dual-Mode Sync.** Ensure turns executed via ChatGPT MCP trigger real-time updates in the backend state store (`student:{student_id}:mastery`) so that the React dashboard reflects new mastery bars and XP instantly.
+3. **Build the dashboard.** React + Vite interface displaying KPI cards, 15-concept HUD with bottleneck highlighting, interactive SVG prerequisite graph, and XP prompt history.
+4. **Publish privacy page.** Maintain `PRIVACY.md` documentation.
+5. **Run a small pilot (Days 11 to 14).** Have 5 to 10 Class 10 students test Socratic interactions. Record prompt levels, CSI, LIS, and qualitative usability feedback.
 
 **Dashboard components**
 

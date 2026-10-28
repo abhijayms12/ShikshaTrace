@@ -2,7 +2,7 @@
 
 **Interface:** you consume `PromptEvaluator`, `MasteryEngine` and `Scheduler` (`shared/interfaces.py`) and serve the frozen API in `docs/api_contract.md`.
 
-**Files you own:** everything in `backend/` (`app/main.py`, `config.py`, `pipeline.py`, `slot_engine.py`, `state_store.py`, `demo_mode.py`, `routers/`, `tests/`).
+**Files you own:** everything in `backend/` (`app/main.py`, `config.py`, `pipeline.py`, `slot_engine.py`, `state_store.py`, `mcp_server.py`, `demo_mode.py`, `routers/`, `tests/`).
 
 **Rules:** Mocks by default; `USE_REAL_*` flags pick real modules. Unverifiable steps (-1) never change mastery or streak. Slot-engine text must never contain a final answer.
 Keep state under `student:{student_id}:mastery` in Redis. Do not edit `shared/`. Never commit secrets.
