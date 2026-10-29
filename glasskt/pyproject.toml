@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glasskt"
+version = "0.1.0"
+description = "GlassKT knowledge-tracing engine for ShikshaTrace"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["torch", "numpy"]
+
+[project.optional-dependencies]
+train = ["pandas", "scikit-learn"]
+eval = ["matplotlib", "seaborn", "scipy"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+glasskt = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,20 @@
+{
+  "placeholder": true,
+  "concepts": [
+    {"id": 0, "name": "QUAD_STD_FORM", "prerequisites": []},
+    {"id": 1, "name": "QUAD_SIGN_RULES", "prerequisites": [0]},
+    {"id": 2, "name": "QUAD_FACTORIZATION", "prerequisites": [0, 1]},
+    {"id": 3, "name": "QUAD_DISCRIMINANT", "prerequisites": [0]},
+    {"id": 4, "name": "QUAD_FORMULA", "prerequisites": [0, 3]},
+    {"id": 5, "name": "AP_COMMON_DIFF", "prerequisites": []},
+    {"id": 6, "name": "AP_NEG_FRAC_DIFF", "prerequisites": [5]},
+    {"id": 7, "name": "AP_NTH_TERM", "prerequisites": [5, 6]},
+    {"id": 8, "name": "AP_FIND_N", "prerequisites": [7]},
+    {"id": 9, "name": "AP_SUM_FORMULA", "prerequisites": [5, 7]},
+    {"id": 10, "name": "COORD_DISTANCE", "prerequisites": []},
+    {"id": 11, "name": "COORD_COLLINEARITY", "prerequisites": [10]},
+    {"id": 12, "name": "COORD_SECTION_PAIRING", "prerequisites": [14]},
+    {"id": 13, "name": "COORD_FIND_RATIO", "prerequisites": [12]},
+    {"id": 14, "name": "COORD_MIDPOINT", "prerequisites": []}
+  ]
+}

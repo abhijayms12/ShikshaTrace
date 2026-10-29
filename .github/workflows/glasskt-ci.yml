@@ -1,0 +1,26 @@
+name: glasskt-ci
+
+on:
+  pull_request:
+    paths:
+      - "glasskt/**"
+      - ".github/workflows/glasskt-ci.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: glasskt/pyproject.toml
+      - name: Install CPU torch and the package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e "./glasskt[train]" pytest
+      - name: Run tests
+        working-directory: glasskt
+        run: python -m pytest
