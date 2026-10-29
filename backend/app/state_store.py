@@ -1,6 +1,9 @@
 """Student state store supporting in-memory storage and Upstash Redis.
 
-Key format: strictly `student:{student_id}:mastery`
+Key formats:
+- Mastery & Profile: `student:{student_id}:mastery`
+- GlassKT Engine History: `student:{student_id}:history` (JSON list of last 50 verified interactions)
+
 Cold start: mastery_vector = [0.50] * 15, total_xp = 0, error_streak = 0, history = []
 """
 import json
@@ -55,6 +58,14 @@ class BaseStateStore:
     def reset_student_state(self, student_id: str) -> StudentProfile:
         raise NotImplementedError
 
+    def get_engine_history(self, student_id: str) -> list[dict[str, Any]]:
+        """Get recent verified interaction history for the GlassKT engine (last 50)."""
+        raise NotImplementedError
+
+    def set_engine_history(self, student_id: str, history: list[dict[str, Any]]) -> None:
+        """Save recent verified interaction history for the GlassKT engine."""
+        raise NotImplementedError
+
     # Aliases for backward compatibility
     def load(self, student_id: str) -> StudentProfile:
         return self.get_student_state(student_id)
@@ -71,6 +82,7 @@ class InMemoryStateStore(BaseStateStore):
 
     def __init__(self):
         self._data: dict[str, str] = {}
+        self._engine_history: dict[str, list[dict[str, Any]]] = {}
 
     def get_student_state(self, student_id: str) -> StudentProfile:
         raw = self._data.get(student_id)
@@ -134,13 +146,22 @@ class InMemoryStateStore(BaseStateStore):
 
     def reset_student_state(self, student_id: str) -> StudentProfile:
         self._data.pop(student_id, None)
+        self._engine_history.pop(student_id, None)
         return create_cold_start_profile(student_id)
+
+    def get_engine_history(self, student_id: str) -> list[dict[str, Any]]:
+        return list(self._engine_history.get(student_id, []))
+
+    def set_engine_history(self, student_id: str, history: list[dict[str, Any]]) -> None:
+        self._engine_history[student_id] = [dict(h) for h in history]
 
 
 class RedisStateStore(BaseStateStore):
     """Upstash Redis state store using redis / redis.asyncio.
 
-    Primary key format strictly: `student:{student_id}:mastery`.
+    Keys:
+    - `student:{student_id}:mastery`: student profile & mastery vector
+    - `student:{student_id}:history`: GlassKT interaction history JSON list
     """
 
     def __init__(self, redis_url: str):
@@ -157,6 +178,10 @@ class RedisStateStore(BaseStateStore):
     @staticmethod
     def _meta_key(student_id: str) -> str:
         return f"student:{student_id}:meta"
+
+    @staticmethod
+    def _history_key(student_id: str) -> str:
+        return f"student:{student_id}:history"
 
     def get_student_state(self, student_id: str) -> StudentProfile:
         try:
@@ -229,10 +254,27 @@ class RedisStateStore(BaseStateStore):
 
     def reset_student_state(self, student_id: str) -> StudentProfile:
         try:
-            self._r.delete(self._key(student_id), self._meta_key(student_id))
+            self._r.delete(self._key(student_id), self._meta_key(student_id), self._history_key(student_id))
         except Exception as exc:
             log.warning("Redis reset_student_state failed (%s)", exc)
         return create_cold_start_profile(student_id)
+
+    def get_engine_history(self, student_id: str) -> list[dict[str, Any]]:
+        try:
+            raw = self._r.get(self._history_key(student_id))
+            if raw is None:
+                return []
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, list) else []
+        except Exception as exc:
+            log.warning("Redis get_engine_history failed (%s); returning empty history", exc)
+            return []
+
+    def set_engine_history(self, student_id: str, history: list[dict[str, Any]]) -> None:
+        try:
+            self._r.set(self._history_key(student_id), json.dumps(history))
+        except Exception as exc:
+            log.warning("Redis set_engine_history failed (%s)", exc)
 
 
 def create_state_store(redis_url: str | None = None) -> BaseStateStore:
