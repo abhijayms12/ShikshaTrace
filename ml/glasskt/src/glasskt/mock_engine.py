@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from .constants import COLD_START_MASTERY, HISTORY_LIMIT, N_CONCEPTS, PREREQ_DEPTH
+from .constants import COLD_START_MASTERY, COLD_START_STEPS, HISTORY_LIMIT, N_CONCEPTS, PREREQ_DEPTH
 from .qmatrix import QMatrix, load_qmatrix
 
 _RIGHT_GAIN = 0.1
@@ -13,9 +13,14 @@ _WRONG_LOSS = 0.1
 class MockGlassKTEngine:
     """Mastery is rebuilt from the history on every call, starting at 0.50.
 
-    correct=1: m[c] += 0.1 * (1 - m[c]); correct=0: m[c] -= 0.1 * m[c]; -1: no change.
-    The bottleneck is always the lowest-mastery candidate, so the source is
-    "lowest_mastery" even after a wrong answer (the real engine uses "attribution").
+    The rule-based model: correct=1 -> m[c] += 0.1 * (1 - m[c]); correct=0 ->
+    m[c] -= 0.1 * m[c]. It is blended with 0.50 by the cold-start weight
+    w = min(1, n_verified / 5). The bottleneck is always the lowest-mastery
+    candidate, so the source is "lowest_mastery" even after a wrong answer (the
+    real engine uses "attribution" there).
+
+    A correct == -1 call runs the same `_diagnose` on the unchanged history, so
+    it cannot diverge from a recompute.
     """
 
     def __init__(
@@ -31,31 +36,30 @@ class MockGlassKTEngine:
     def update_and_diagnose(self, history: list[dict], new_interaction: dict) -> dict:
         _validate(new_interaction)
         verified = [_copy(h) for h in history if h.get("correct") in (0, 1)]
-        out_history = verified
         if new_interaction["correct"] in (0, 1):
-            out_history = verified + [_copy(new_interaction)]
-        out_history = out_history[-HISTORY_LIMIT:]
+            verified.append(_copy(new_interaction))
+        return self._diagnose(verified[-HISTORY_LIMIT:], new_interaction)
 
-        cold_start = len(verified) == 0
-        # Mastery must be a pure function of the returned history, or a later -1
-        # call (which returns that history unchanged) would move it. So the first
-        # verified answer is stored but only shows up once a second one exists.
-        mastery = [COLD_START_MASTERY] * N_CONCEPTS if len(out_history) <= 1 else _reconstruct(out_history)
+    def _diagnose(self, history: list[dict], interaction: dict) -> dict:
+        """The one place output is computed. `history` is verified and already capped."""
+        n_verified = len(history)
+        w = min(1.0, n_verified / COLD_START_STEPS)
+        model = _reconstruct(history)
+        mastery = [round(COLD_START_MASTERY * (1 - w) + m * w, 4) for m in model]
 
-        concept_id = new_interaction["concept_id"]
-        candidates = self.candidates(new_interaction)
-        if cold_start:
-            bottleneck, source = concept_id, "cold_start"
+        candidates = self.candidates(interaction)
+        if n_verified == 0:
+            bottleneck, source = interaction["concept_id"], "cold_start"
         else:
             # min() keeps the first of equal values, so ties go to the asked concept.
             bottleneck, source = min(candidates, key=lambda c: mastery[c]), "lowest_mastery"
 
         return {
-            "mastery_vector": [round(m, 4) for m in mastery],
+            "mastery_vector": mastery,
             "bottleneck_concept_id": bottleneck,
             "bottleneck_source": source,
-            "bottleneck_scores": {c: round(1.0 - mastery[c], 4) for c in candidates},
-            "history": out_history,
+            "bottleneck_scores": {str(c): round(1.0 - mastery[c], 4) for c in candidates},
+            "history": history,
         }
 
     def candidates(self, interaction: dict) -> list[int]:
@@ -68,14 +72,19 @@ class MockGlassKTEngine:
         return seeds + sorted(prereqs - set(seeds))
 
 
+def apply_step(mastery: list[float], step: dict) -> None:
+    """Apply one interaction to `mastery` in place. correct == -1 changes nothing."""
+    c = step["concept_id"]
+    if step["correct"] == 1:
+        mastery[c] += _RIGHT_GAIN * (1.0 - mastery[c])
+    elif step["correct"] == 0:
+        mastery[c] -= _WRONG_LOSS * mastery[c]
+
+
 def _reconstruct(history: list[dict]) -> list[float]:
     mastery = [COLD_START_MASTERY] * N_CONCEPTS
     for step in history:
-        c = step["concept_id"]
-        if step["correct"] == 1:
-            mastery[c] += _RIGHT_GAIN * (1.0 - mastery[c])
-        elif step["correct"] == 0:
-            mastery[c] -= _WRONG_LOSS * mastery[c]
+        apply_step(mastery, step)
     return mastery
 
 

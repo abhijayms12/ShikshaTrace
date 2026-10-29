@@ -46,41 +46,48 @@ GlassKTEngine(weights_path=None, q_matrix_path=None, device="cpu")
         "mastery_vector": [15 floats, each 0..1, rounded to 4 dp],
         "bottleneck_concept_id": int,
         "bottleneck_source": "attribution" | "lowest_mastery" | "cold_start",
-        "bottleneck_scores": {int: float},
+        "bottleneck_scores": {str(concept_id): float},   # string keys, JSON-safe
         "history": [last 50 verified interactions],
     }
 ```
 
+The whole output must survive `json.loads(json.dumps(out)) == out`, because
+Member 4 stores it in Redis. That is why `bottleneck_scores` keys are strings
+(for example `{"3": 0.41}`).
+
 ## Behaviour rules
 
-- `correct == -1`: mastery and history are unchanged. Bottleneck is the
-  lowest-mastery candidate.
+`n_verified` is the number of verified (`correct` 0 or 1) interactions in the
+history after `new_interaction` is added (capped at 50), so the first verified
+answer counts immediately.
+
+- `n_verified == 0`: mastery is all 0.50, source is "cold_start", and the
+  bottleneck is `concept_id`.
+- Otherwise: `mastery = 0.5 * (1 - w) + model * w`, where
+  `w = min(1, n_verified / 5)`.
+- `correct == -1`: `new_interaction` is not added. The output is exactly what
+  computing on the unchanged history gives (same mastery, same history,
+  bottleneck = lowest-mastery candidate). Implementations must run the same
+  internal function for both paths so they cannot diverge. With no verified
+  history this is a cold start.
 - `correct == 0`: bottleneck comes from gradient attribution over the required
   concepts plus their prerequisites up to 2 levels.
 - `correct == 1`: bottleneck is the lowest-mastery candidate.
-- Empty history: mastery is all 0.50, source is "cold_start", and the
-  bottleneck is `concept_id`.
-- Cold start blend: `final = 0.5 * (1 - w) + model * w`, where
-  `w = min(1, n_verified / 5)`.
 
 Clarifications adopted in the mock and the contract test (change them here
 first if the team disagrees):
 
 - "Candidates" means `concept_id`, the `required_concept_ids`, and the
   prerequisites of those up to 2 levels.
-- "Empty history" refers to the `history` argument. The returned mastery is
-  all 0.50 even when `new_interaction` is verified; that interaction is
-  still appended to the returned history.
-- Mastery must be a pure function of the returned history, otherwise a later
-  `correct == -1` call (which returns that history unchanged) would move it.
-  So the mock keeps mastery at all 0.50 while the returned history holds at
-  most one verified interaction; the first answer shows up once a second one
-  exists. The contract test `test_unverifiable_right_after_cold_start_changes_nothing`
-  guards this for every engine.
 - Bottleneck ties go to `concept_id`, then the required concepts, then the
-  prerequisites (matches `ml/glasskt/mock.py`).
-- `n_verified` in the blend counts the verified interactions in the `history`
-  argument.
+  prerequisites (matches the old `ml/glasskt/mock.py`).
+- The mock's `model` is the rule-based update replayed over the history from
+  0.50: right gives `m += 0.1 * (1 - m)`, wrong gives `m -= 0.1 * m`. The mock
+  reports "lowest_mastery" even after a wrong answer; the real engine reports
+  "attribution" there.
+- `ml/glasskt/mock.py` (`MockMasteryEngine`) is a legacy adapter with the old
+  `(mastery, interaction)` signature for `backend/app/pipeline.py`. It is not
+  part of this contract and goes away when Member 4 migrates.
 
 ## Q-Matrix path
 
@@ -92,6 +99,9 @@ Resolution order: the constructor argument, then the env var
 
 Member 4 stores the returned history at Redis key `student:{id}:history` and
 the mastery at `student:{id}:mastery`.
+
+`shared/interfaces.py` `MasteryEngine` mirrors this API
+(`update_and_diagnose(history, new_interaction) -> dict`).
 
 ## Performance
 

@@ -1,28 +1,32 @@
-"""Deterministic mock mastery engine (Day-1 stand-in for Member 1's GlassKT).
+"""Legacy adapter: keeps `ml.glasskt.mock.MockMasteryEngine` importable.
 
-TODO(member-1): replace with inference.GlassKTEngine (same interface).
+backend/app/pipeline.py still calls the old `(mastery, interaction) -> (mastery, bottleneck)`
+signature. This wraps the new engine's rules (ml/glasskt/CLAUDE.md wins) behind that
+signature until Member 4 migrates to `glasskt.MockGlassKTEngine`. Delete it then.
 """
-from shared.concepts import with_prerequisites
-from shared.schemas import Interaction
+import sys
+from pathlib import Path
 
-CORRECT_GAIN = 0.15   # move 15% of the way to 1.0
-WRONG_DROP = 0.13
+try:
+    import glasskt  # noqa: F401
+except ImportError:  # not pip-installed: use the sibling src/ so the root pytest keeps working
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from glasskt.mock_engine import MockGlassKTEngine, apply_step
 
 
 class MockMasteryEngine:
-    def update_and_diagnose(
-        self, mastery: list[float], interaction: Interaction
-    ) -> tuple[list[float], int]:
-        new = list(mastery)
-        c = interaction.concept_id
-        if interaction.is_step_correct == 1:
-            new[c] = new[c] + CORRECT_GAIN * (1.0 - new[c])
-        elif interaction.is_step_correct == 0:
-            new[c] = max(0.0, new[c] - WRONG_DROP)
-        # -1 (cannot verify): mastery stays unchanged
+    def __init__(self):
+        self._engine = MockGlassKTEngine()
 
-        # Bottleneck: lowest mastery among the concept(s) and prerequisites up to 2 levels up.
-        # Ties go to the earlier candidate, so the asked-about concept wins ties.
-        candidates = with_prerequisites([c] + list(interaction.required_concept_ids), depth=2)
-        bottleneck = min(candidates, key=lambda i: new[i])
-        return new, bottleneck
+    def update_and_diagnose(self, mastery, interaction):
+        """Returns (new_mastery, bottleneck_concept_id). `interaction` is duck-typed."""
+        step = {
+            "concept_id": interaction.concept_id,
+            "required_concept_ids": list(interaction.required_concept_ids),
+            "correct": interaction.is_step_correct,
+        }
+        new = list(mastery)
+        apply_step(new, step)  # -1 leaves mastery unchanged
+        candidates = self._engine.candidates(step)
+        return new, min(candidates, key=lambda c: new[c])
