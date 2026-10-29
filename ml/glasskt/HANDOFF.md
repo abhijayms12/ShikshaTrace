@@ -11,20 +11,18 @@ pip install -e ./ml/glasskt
 
 ## What exists today
 
-`MockGlassKTEngine` has the exact final API. The trained `GlassKTEngine` is not
-built yet; when it lands it is a drop-in replacement, so write your code against
-the call shape below and swap the class name then.
-
-`ml.glasskt.mock.MockMasteryEngine` still works for `backend/app/pipeline.py`
-(old `(mastery, interaction) -> (mastery, bottleneck)` signature). It is a thin
-adapter over the new engine's rules and goes away when Member 4 migrates.
+`GlassKTEngine` (trained, fold-0 weights in `artifacts/`) and `MockGlassKTEngine`
+(rule-based) share one API, so they are interchangeable. The backend loads the
+real one with `USE_REAL_GLASSKT=true` (`from ml.glasskt.inference import GlassKTEngine`).
+Inference is about 0.4 ms per call (`make bench`). `glasskt.synth.SimStudent` is
+a steppable simulated student (see "Member 2" below).
 
 ## Example call
 
 ```python
-from glasskt import MockGlassKTEngine   # later: GlassKTEngine
+from glasskt import GlassKTEngine       # or MockGlassKTEngine, same API
 
-engine = MockGlassKTEngine()            # weights_path=None, q_matrix_path=None, device="cpu"
+engine = GlassKTEngine()                # weights_path=None, q_matrix_path=None, device="cpu"
 
 history = []                            # Member 4: load from Redis key student:{id}:history
 new_interaction = {
@@ -40,7 +38,7 @@ out = engine.update_and_diagnose(history, new_interaction)
 out["mastery_vector"]         # 15 floats in 0..1, 4 dp
 out["bottleneck_concept_id"]  # int, always concept_id, a required concept, or a prerequisite of those
 out["bottleneck_source"]      # "attribution" | "lowest_mastery" | "cold_start"
-out["bottleneck_scores"]      # {"8": 0.51, "7": 0.5, "5": 0.5, "6": 0.5} string keys, JSON-safe
+out["bottleneck_scores"]      # {"8": 0.523, "7": 0.4759, "5": 0.033, "6": 0.1665} string keys, JSON-safe
 out["history"]                # last 50 verified interactions
 ```
 
@@ -70,12 +68,61 @@ Rules that matter for storage:
   the stored history (steps since that concept last appeared, 0 if never seen).
   The `Interaction` schema in `shared/schemas.py` needs no change.
 
-## Member 2: using the output
+## Member 2: environment sketch
 
 Use `mastery_vector` as the 15-dim mastery part of the PathForge state and
 `bottleneck_concept_id` as the concept to target. The mock returns
 `"lowest_mastery"` as the source even after wrong answers; the real engine
 returns `"attribution"` there.
+
+`CBSEStudentEnv` has two sides:
+
+| Side | Class | Used for |
+|---|---|---|
+| Truth | `glasskt.synth.SimStudent(seed, group=None)` | answers each item (`step(...)` returns 1 or 0), holds the hidden mastery |
+| Observation | `GlassKTEngine` | turns the answers into what the tutor can see |
+
+Observation (18 floats, `docs/handbook.md`): the engine's 15-float `mastery_vector`,
+`bottleneck_concept_id / 14`, the affect code (0.0 confident, 0.33 neutral, 0.66 confused,
+1.0 frustrated) and `min(streak, 5) / 5`. Affect and the error streak are yours: the affect
+rule is Member 2's (handbook, build step 2), and `affect_rule` below is a placeholder. Use
+`student.true_mastery()` for the reward and for evaluation only, never in the observation.
+`SimStudent` has no curriculum, so the policy's action has to be turned into a concept.
+`student.reset(seed=...)` starts a new episode; the same seed replays the same student.
+
+```python
+import numpy as np
+from glasskt import GlassKTEngine
+from glasskt.synth import SimStudent
+
+AFFECT = {"confident": 0.0, "neutral": 0.33, "confused": 0.66, "frustrated": 1.0}
+def affect_rule(affect, correct, streak):         # placeholder: replace with M2's rule (handbook, build step 2)
+    return "confident" if correct else ("frustrated" if streak >= 3 else "confused")
+
+engine, student = GlassKTEngine(), SimStudent(seed=0)   # observation side = engine, truth = student
+history, streak, affect = [], 0, "neutral"
+for turn in range(40):
+    before = sum(student.true_mastery())
+    concept = int(np.argmin(student.effective_mastery()))      # stand-in for the policy's choice
+    correct = student.step(concept, [concept], 0.0)            # truth answers: 1 or 0
+    streak = 0 if correct else streak + 1
+    affect = affect_rule(affect, correct, streak)
+    out = engine.update_and_diagnose(history, {"concept_id": concept, "required_concept_ids": [concept],
+                                               "correct": correct, "difficulty": 0.0})
+    history = out["history"]                                   # pass it back next turn
+    obs = np.array(out["mastery_vector"] + [out["bottleneck_concept_id"] / 14, AFFECT[affect], min(streak, 5) / 5],
+                   dtype=np.float32)                           # 18 floats, as the handbook says
+    reward = 10 * (sum(student.true_mastery()) - before) - 0.05   # true mastery: reward only, never in obs
+```
+
+Things to know before you train on it:
+
+- The engine has seen only the simulator's students (fold 0 of 1,000 synthetic students), so
+  results hold inside the simulation, as the handbook's limitation says.
+- For single-concept items the attribution score of the asked concept is always 0 (see "Known
+  limit" in CLAUDE.md), so `bottleneck_concept_id` can name a prerequisite even when the asked
+  concept is the weak one. If your policy depends on it, check how it behaves in your env.
+- Call `engine.update_and_diagnose` once per turn (about 0.4 ms), passing the history back.
 
 ## Q-Matrix
 

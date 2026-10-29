@@ -1,7 +1,4 @@
-import pytest
-
 from glasskt.interactions import derive_steps_since_last, fill_steps_since_last
-from ml.glasskt.inference import GlassKTEngine
 
 
 def h(concept_id, gap=None, correct=1):
@@ -30,9 +27,3 @@ def test_fill_does_not_mutate_inputs():
     original = [h(1), h(1)]
     fill_steps_since_last(original, h(1))
     assert all("steps_since_last" not in e for e in original)
-
-
-def test_inference_stub_derives_before_it_hits_the_todo():
-    engine = object.__new__(GlassKTEngine)  # the constructor is still a stub
-    with pytest.raises(NotImplementedError):  # not KeyError for the missing field
-        engine.update_and_diagnose([], h(1))

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from .constants import COLD_START_MASTERY, COLD_START_STEPS, HISTORY_LIMIT, N_CONCEPTS, PREREQ_DEPTH
-from .interactions import fill_steps_since_last
+from .interactions import fill_steps_since_last, validate_interaction
 from .qmatrix import QMatrix, load_qmatrix
 
 _RIGHT_GAIN = 0.1
@@ -35,7 +35,7 @@ class MockGlassKTEngine:
         self.qmatrix: QMatrix = load_qmatrix(q_matrix_path)
 
     def update_and_diagnose(self, history: list[dict], new_interaction: dict) -> dict:
-        _validate(new_interaction)
+        validate_interaction(new_interaction)
         # steps_since_last is optional; it is derived from the verified history when absent.
         verified, new = fill_steps_since_last([h for h in history if h.get("correct") in (0, 1)], new_interaction)
         if new["correct"] in (0, 1):
@@ -46,7 +46,7 @@ class MockGlassKTEngine:
         """The one place output is computed. `history` is verified and already capped."""
         n_verified = len(history)
         w = min(1.0, n_verified / COLD_START_STEPS)
-        model = _reconstruct(history)
+        model = self.model_mastery(history)
         mastery = [round(COLD_START_MASTERY * (1 - w) + m * w, 4) for m in model]
 
         candidates = self.candidates(interaction)
@@ -63,6 +63,13 @@ class MockGlassKTEngine:
             "bottleneck_scores": {str(c): round(1.0 - mastery[c], 4) for c in candidates},
             "history": history,
         }
+
+    def model_mastery(self, history: list[dict]) -> list[float]:
+        """The model's own mastery (15 floats, unrounded, no cold-start blend) after `history`.
+
+        `history` is verified interactions with `steps_since_last` filled in, oldest first.
+        """
+        return _reconstruct(history)
 
     def candidates(self, interaction: dict) -> list[int]:
         """concept_id, required concepts, then their prerequisites up to 2 levels (ties go in that order)."""
@@ -85,14 +92,3 @@ def _reconstruct(history: list[dict]) -> list[float]:
     for step in history:
         apply_step(mastery, step)
     return mastery
-
-
-def _validate(interaction: dict) -> None:
-    ids = [interaction.get("concept_id"), *interaction.get("required_concept_ids", [])]
-    if not all(isinstance(i, int) and 0 <= i < N_CONCEPTS for i in ids):
-        raise ValueError(f"concept ids must be ints in 0..{N_CONCEPTS - 1}, got {ids}")
-    if interaction.get("correct") not in (1, 0, -1):
-        raise ValueError(f"correct must be 1, 0 or -1, got {interaction.get('correct')!r}")
-    gap = interaction.get("steps_since_last")
-    if gap is not None and (not isinstance(gap, int) or gap < 0):
-        raise ValueError(f"steps_since_last must be a non-negative int when given, got {gap!r}")

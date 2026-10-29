@@ -5,9 +5,9 @@ import random
 
 import pytest
 
-from glasskt import MockGlassKTEngine, load_qmatrix
+from glasskt import GlassKTEngine, MockGlassKTEngine, load_qmatrix
 
-ENGINE_CLASSES = [MockGlassKTEngine]
+ENGINE_CLASSES = [MockGlassKTEngine, GlassKTEngine]
 SOURCES = {"attribution", "lowest_mastery", "cold_start"}
 QM = load_qmatrix()
 
@@ -121,10 +121,11 @@ def test_unverifiable_equals_recompute_on_same_history(engine):
 @pytest.mark.parametrize("correct,direction", [(1, 1), (0, -1)])
 def test_one_verified_answer_moves_mastery(engine, correct, direction):
     """(b) The first verified answer counts immediately."""
-    result = engine.update_and_diagnose([], step(0, correct))
+    # gap=None: a first-ever step has steps_since_last 0 (the default gap=1 would be inconsistent here)
+    result = engine.update_and_diagnose([], step(0, correct, gap=None))
     check_shape(result)
     assert (result["mastery_vector"][0] - 0.5) * direction > 0
-    assert result["mastery_vector"][1:] == [0.5] * 14
+    assert result["mastery_vector"] != [0.5] * 15  # counts immediately
     assert result["bottleneck_source"] != "cold_start"
     assert len(result["history"]) == 1
 
@@ -140,14 +141,16 @@ def test_unverifiable_on_empty_history_is_cold_start(engine):
 
 
 def test_cold_start_blend_weight(engine):
-    """final = 0.5 * (1 - w) + model * w with w = min(1, n_verified / 5)."""
+    """final = 0.5 * (1 - w) + model * w with w = min(1, n_verified / 5), where `model` is the
+    engine's own mastery (`model_mastery`) on the same verified history."""
     history = []
     for n in range(1, 8):
-        result = engine.update_and_diagnose(history, step(3, 1))
+        result = engine.update_and_diagnose(history, step(3, 1, difficulty=0.2 * n % 1))
         history = result["history"]
         w = min(1.0, n / 5)
-        model = 1 - 0.5 * 0.9**n  # n right answers: gap to 1.0 shrinks by 0.9 each time
-        assert result["mastery_vector"][3] == round(0.5 * (1 - w) + model * w, 4)
+        model = engine.model_mastery(history)
+        assert len(model) == 15
+        assert result["mastery_vector"] == [round(0.5 * (1 - w) + m * w, 4) for m in model]
 
 
 def test_output_survives_json_round_trip(engine):
@@ -192,8 +195,8 @@ def test_history_capped_at_50_and_keeps_latest(engine):
 
 
 def test_mastery_moves_in_the_right_direction(engine):
-    up = run(engine, [step(0, 1), step(0, 1)])
-    down = run(engine, [step(0, 0), step(0, 0)])
+    up = run(engine, [step(0, 1, gap=None), step(0, 1, gap=None)])  # derived gaps: 0, then 1
+    down = run(engine, [step(0, 0, gap=None), step(0, 0, gap=None)])
     assert up["mastery_vector"][0] > 0.5 > down["mastery_vector"][0]
 
 

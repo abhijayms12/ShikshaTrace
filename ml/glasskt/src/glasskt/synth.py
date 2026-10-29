@@ -123,6 +123,25 @@ def required_state(true, required: list[int], index: PrereqIndex, offset: float)
     return best, label, sum(effs) / len(effs)
 
 
+def p_correct_fn(min_eff: float, difficulty: float, cfg: SynthConfig) -> float:
+    """P(correct) for an item whose weakest required concept has effective mastery `min_eff`."""
+    return cfg.floor + cfg.span * _sigmoid(cfg.slope * (min_eff - 0.5) - difficulty)
+
+
+def apply_outcome(true, required: list[int], is_right: bool, cfg: SynthConfig):
+    """The latent state after a verified answer: concepts not practised forget, required ones learn.
+
+    Returns a new array. The batch generator and SimStudent both go through here.
+    """
+    practised = np.zeros(N_CONCEPTS, dtype=bool)
+    practised[required] = True
+    true = np.where(practised, true, true * cfg.forget)
+    lr = cfg.lr_correct if is_right else cfg.lr_wrong
+    for c in required:
+        true[c] += lr * (1.0 - true[c])
+    return true
+
+
 class Curriculum:
     """Three chapter tracks, each walked in order. A chapter moves to its next concept when its
     current concept's effective mastery reaches the gate or it has had `max_attempts` verified
@@ -173,7 +192,7 @@ def _simulate_student(sid: int, group: str, seed: int, qm: QMatrix, cfg: SynthCo
             required.append(int(direct[concept][int(pick * len(direct[concept]))]))
         difficulty = float(rng.uniform(-1.0, 1.0))
         min_eff, label, mean_req_eff = required_state(true, required, index, cfg.prereq_offset)
-        p = cfg.floor + cfg.span * _sigmoid(cfg.slope * (min_eff - 0.5) - difficulty)
+        p = p_correct_fn(min_eff, difficulty, cfg)
         is_right = rng.random() < p
         unverifiable = rng.random() < cfg.p_unverifiable
         hidden = rng.random() < cfg.p_difficulty_hidden
@@ -186,12 +205,7 @@ def _simulate_student(sid: int, group: str, seed: int, qm: QMatrix, cfg: SynthCo
             correct = int(is_right)
             if not is_right:
                 bottleneck = label  # state at answer time
-            practised = np.zeros(N_CONCEPTS, dtype=bool)
-            practised[required] = True
-            true = np.where(practised, true, true * cfg.forget)
-            lr = cfg.lr_correct if is_right else cfg.lr_wrong
-            for c in required:
-                true[c] += lr * (1.0 - true[c])
+            true = apply_outcome(true, required, bool(is_right), cfg)
             curriculum.record_attempt(concept)
             last_pos[concept] = n_verified
             n_verified += 1
@@ -212,6 +226,67 @@ def _simulate_student(sid: int, group: str, seed: int, qm: QMatrix, cfg: SynthCo
         p_correct.append(float(p))
         mean_eff.append(mean_req_eff)
     return rows, p_correct, mean_eff
+
+
+class SimStudent:
+    """One simulated student you can step through, for RL environments (Member 2).
+
+    Same dynamics as the batch generator: latent mastery from Beta(2,5) ("low") or Beta(5,2)
+    ("high"), effective mastery capped by prerequisites (`effective_mastery`), P(correct) from
+    `p_correct_fn`, and `apply_outcome` for learning and forgetting. Nothing else is shared with
+    the batch generator, in particular no curriculum: the caller picks every concept.
+
+    Deterministic: the same seed (and group) and the same sequence of steps give the same outcomes.
+    `true_mastery()` is the hidden state; use it for evaluation and rewards, never as an observation.
+    """
+
+    def __init__(self, seed: int, group: str | None = None, qmatrix: QMatrix | None = None,
+                 config: SynthConfig | None = None):
+        if group is not None and group not in GROUPS:
+            raise ValueError(f"group must be one of {GROUPS} or None, got {group!r}")
+        self.qm = qmatrix if qmatrix is not None else load_qmatrix()
+        self.cfg = config or SynthConfig()
+        self._index = prereq_index(self.qm)
+        self._fixed_group = group
+        self.seed = seed
+        self.reset()
+
+    def reset(self, seed: int | None = None) -> None:
+        """Start over: a fresh latent state from the seed (a new seed if given, else the same one)."""
+        if seed is not None:
+            self.seed = seed
+        rng = np.random.default_rng([self.seed, 3])
+        self.group = self._fixed_group if self._fixed_group is not None else GROUPS[int(rng.integers(len(GROUPS)))]
+        a, b = self.cfg.beta_low if self.group == GROUPS[0] else self.cfg.beta_high
+        self._true = rng.beta(a, b, size=N_CONCEPTS)
+        self._rng = rng
+        self.n_steps = 0
+
+    def step(self, concept_id: int, required_concept_ids: list[int] | None = None, difficulty: float = 0.0) -> int:
+        """Ask one item and return the verified outcome, 1 (right) or 0 (wrong); the state updates."""
+        required = list(required_concept_ids) if required_concept_ids else [concept_id]
+        if not all(isinstance(c, int) and 0 <= c < N_CONCEPTS for c in [concept_id, *required]):
+            raise ValueError(f"concept ids must be ints in 0..{N_CONCEPTS - 1}")
+        min_eff, _, _ = required_state(self._true, required, self._index, self.cfg.prereq_offset)
+        p = p_correct_fn(min_eff, difficulty, self.cfg)
+        is_right = bool(self._rng.random() < p)
+        self._true = apply_outcome(self._true, required, is_right, self.cfg)
+        self.n_steps += 1
+        return int(is_right)
+
+    def true_mastery(self) -> list[float]:
+        """The hidden latent mastery per concept (a copy). For evaluation only."""
+        return [float(m) for m in self._true]
+
+    def effective_mastery(self, concept_id: int | None = None):
+        """Effective mastery (capped by prerequisites) of one concept, or of all 15 as a list."""
+        if concept_id is not None:
+            return effective_mastery(self._true, concept_id, self._index, self.cfg.prereq_offset)[0]
+        return [effective_mastery(self._true, c, self._index, self.cfg.prereq_offset)[0] for c in range(N_CONCEPTS)]
+
+    def true_bottleneck(self, required_concept_ids: list[int]) -> int:
+        """The concept that would be to blame if an item needing `required_concept_ids` were answered wrong."""
+        return required_state(self._true, list(required_concept_ids), self._index, self.cfg.prereq_offset)[1]
 
 
 def generate(n: int = 1000, seed: int = SEED, qmatrix: QMatrix | None = None, config: SynthConfig | None = None) -> SynthResult:

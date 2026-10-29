@@ -27,8 +27,8 @@ GlassKTEngine(weights_path=None, q_matrix_path=None, device="cpu").update_and_di
 
 ## Mock to replace
 `glasskt.MockGlassKTEngine` (`ml/glasskt/src/glasskt/mock_engine.py`) has the exact final API; the contract tests in `ml/glasskt/tests/test_contract.py`
-must pass for any engine class. Real class goes in `inference.py`; set `USE_REAL_GLASSKT=true` to test it in the backend.
-`ml/glasskt/mock.py` (`MockMasteryEngine`) is a legacy adapter with the old `(mastery, interaction)` signature, kept until Member 4 migrates the backend.
+must pass for any engine class. The real class is `glasskt.GlassKTEngine` (`ml/glasskt/src/glasskt/inference.py`, re-exported by `ml/glasskt/inference.py`); set `USE_REAL_GLASSKT=true` to test it in the backend.
+The legacy `MockMasteryEngine` adapter is deleted; the backend uses the history signature.
 
 ## Dependencies
 - Needs Member 3's Q-Matrix (already drafted in `data/q_matrix.json`).

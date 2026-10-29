@@ -1,0 +1,28 @@
+{
+ "target_p95_ms": 10.0,
+ "history_length": 50,
+ "threads": 1,
+ "forward_only": {
+  "n": 500,
+  "p50_ms": 0.35995849999999996,
+  "p95_ms": 0.36837705,
+  "p99_ms": 0.37425940999999996,
+  "max_ms": 0.523375,
+  "mean_ms": 0.360310238
+ },
+ "attribution": {
+  "n": 500,
+  "p50_ms": 0.415375,
+  "p95_ms": 0.42510895,
+  "p99_ms": 0.43612666,
+  "max_ms": 0.516417,
+  "mean_ms": 0.415931556
+ },
+ "machine": {
+  "platform": "macOS-26.6.1-arm64-arm-64bit",
+  "processor": "arm",
+  "python": "3.11.15",
+  "torch": "2.15.0"
+ },
+ "pass": true
+}
