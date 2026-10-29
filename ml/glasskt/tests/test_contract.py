@@ -18,13 +18,16 @@ def engine(request):
 
 
 def step(concept_id, correct, required=None, difficulty=0.0, gap=1):
-    return {
+    """gap=None leaves steps_since_last out, which the contract allows."""
+    s = {
         "concept_id": concept_id,
         "required_concept_ids": [concept_id] if required is None else required,
         "correct": correct,
         "difficulty": difficulty,
-        "steps_since_last": gap,
     }
+    if gap is not None:
+        s["steps_since_last"] = gap
+    return s
 
 
 def candidates(interaction):
@@ -69,6 +72,7 @@ def check_shape(result):
     assert str(result["bottleneck_concept_id"]) in scores
     assert len(result["history"]) <= 50
     assert all(h["correct"] in (0, 1) for h in result["history"])
+    assert all(type(h["steps_since_last"]) is int and h["steps_since_last"] >= 0 for h in result["history"])
     assert json.loads(json.dumps(result)) == result  # Member 4 round-trips this through Redis
 
 
@@ -191,6 +195,56 @@ def test_mastery_moves_in_the_right_direction(engine):
     up = run(engine, [step(0, 1), step(0, 1)])
     down = run(engine, [step(0, 0), step(0, 0)])
     assert up["mastery_vector"][0] > 0.5 > down["mastery_vector"][0]
+
+
+def explicit_gap(verified_so_far, concept_id):
+    """Independent statement of the rule: steps back to the concept's last appearance, 0 if never."""
+    for back, h in enumerate(reversed(verified_so_far), start=1):
+        if h["concept_id"] == concept_id:
+            return back
+    return 0
+
+
+def test_derived_steps_since_last_matches_explicit(engine):
+    """A missing steps_since_last gives exactly the output an explicit, correct value gives."""
+    derived_history, explicit_history, verified = [], [], []
+    for s in random_steps(150, seed=21):
+        with_gap = {**s, "steps_since_last": explicit_gap(verified, s["concept_id"])}
+        without_gap = {k: v for k, v in s.items() if k != "steps_since_last"}
+        derived = engine.update_and_diagnose(derived_history, without_gap)
+        explicit = engine.update_and_diagnose(explicit_history, with_gap)
+        assert derived == explicit
+        derived_history, explicit_history = derived["history"], explicit["history"]
+        if s["correct"] in (0, 1):
+            verified = verified[-49:] + [with_gap]
+        assert [h["steps_since_last"] for h in derived_history] == [h["steps_since_last"] for h in explicit_history]
+
+
+def test_missing_steps_since_last_values(engine):
+    first = engine.update_and_diagnose([], step(5, 1, gap=None))
+    assert first["history"][-1]["steps_since_last"] == 0  # never seen
+    history = first["history"]
+    for c in (6, 7):
+        history = engine.update_and_diagnose(history, step(c, 0, gap=None))["history"]
+    assert [h["steps_since_last"] for h in history] == [0, 0, 0]
+    again = engine.update_and_diagnose(history, step(5, 1, gap=None))["history"]
+    assert again[-1]["steps_since_last"] == 3  # 5 was three steps back
+    adjacent = engine.update_and_diagnose(again, step(5, 1, gap=None))["history"]
+    assert adjacent[-1]["steps_since_last"] == 1
+    # an unverifiable step with the field missing works and is not stored
+    skipped = engine.update_and_diagnose(adjacent, step(5, -1, gap=None))
+    assert skipped["history"] == adjacent
+
+
+def test_explicit_steps_since_last_is_kept(engine):
+    history = engine.update_and_diagnose([], step(5, 1, gap=9))["history"]
+    assert history[-1]["steps_since_last"] == 9
+
+
+@pytest.mark.parametrize("bad", [-1, 1.5, "2"])
+def test_invalid_steps_since_last_rejected(engine, bad):
+    with pytest.raises(ValueError):
+        engine.update_and_diagnose([], step(5, 1, gap=bad))
 
 
 def test_input_history_not_mutated(engine):

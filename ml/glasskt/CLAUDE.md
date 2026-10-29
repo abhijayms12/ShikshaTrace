@@ -34,9 +34,16 @@ the same change.
   "required_concept_ids": list[int],
   "correct": int,          # 1, 0, or -1 (unverifiable)
   "difficulty": float,     # [-1, 1], 0 means unknown
-  "steps_since_last": int,
+  "steps_since_last": int,   # optional, derived when absent (see below)
 }
 ```
+
+`steps_since_last` is optional. If it is absent (or null), the engine derives it
+from the verified history: the number of steps since that `concept_id` last
+appeared (1 means the previous step), or 0 if it was never seen. An explicit
+value is kept as given. The returned history always carries the field. A value
+that is given must be a non-negative int. Every engine uses
+`glasskt.interactions.fill_steps_since_last` for this.
 
 ## API
 

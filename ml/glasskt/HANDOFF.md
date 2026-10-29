@@ -32,7 +32,7 @@ new_interaction = {
     "required_concept_ids": [8, 7],
     "correct": 0,                       # 1 right, 0 wrong, -1 unverifiable
     "difficulty": 0.0,                  # [-1, 1], 0 means unknown
-    "steps_since_last": 1,
+    # "steps_since_last": 1,           # optional; derived from the history when absent
 }
 
 out = engine.update_and_diagnose(history, new_interaction)
@@ -66,8 +66,9 @@ Rules that matter for storage:
   0.50 right away and is fully model-driven from the fifth answer.
 - `correct == -1` returns the same mastery and history as a recompute on the
   stored history. Do not update the error streak either.
-- The `Interaction` schema in `shared/schemas.py` has no `steps_since_last`;
-  the engine needs it, so compute it when you build the interaction dict.
+- `steps_since_last` is optional. Leave it out and the engine derives it from
+  the stored history (steps since that concept last appeared, 0 if never seen).
+  The `Interaction` schema in `shared/schemas.py` needs no change.
 
 ## Member 2: using the output
 

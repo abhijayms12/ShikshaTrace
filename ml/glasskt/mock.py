@@ -4,14 +4,7 @@ backend/app/pipeline.py still calls the old `(mastery, interaction) -> (mastery,
 signature. This wraps the new engine's rules (ml/glasskt/CLAUDE.md wins) behind that
 signature until Member 4 migrates to `glasskt.MockGlassKTEngine`. Delete it then.
 """
-import sys
-from pathlib import Path
-
-try:
-    import glasskt  # noqa: F401
-except ImportError:  # not pip-installed: use the sibling src/ so the root pytest keeps working
-    sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
-
+from . import _bootstrap  # noqa: F401  (must run before the glasskt import)
 from glasskt.mock_engine import MockGlassKTEngine, apply_step
 
 

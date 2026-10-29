@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from .constants import COLD_START_MASTERY, COLD_START_STEPS, HISTORY_LIMIT, N_CONCEPTS, PREREQ_DEPTH
+from .interactions import fill_steps_since_last
 from .qmatrix import QMatrix, load_qmatrix
 
 _RIGHT_GAIN = 0.1
@@ -35,10 +36,11 @@ class MockGlassKTEngine:
 
     def update_and_diagnose(self, history: list[dict], new_interaction: dict) -> dict:
         _validate(new_interaction)
-        verified = [_copy(h) for h in history if h.get("correct") in (0, 1)]
-        if new_interaction["correct"] in (0, 1):
-            verified.append(_copy(new_interaction))
-        return self._diagnose(verified[-HISTORY_LIMIT:], new_interaction)
+        # steps_since_last is optional; it is derived from the verified history when absent.
+        verified, new = fill_steps_since_last([h for h in history if h.get("correct") in (0, 1)], new_interaction)
+        if new["correct"] in (0, 1):
+            verified.append(new)
+        return self._diagnose(verified[-HISTORY_LIMIT:], new)
 
     def _diagnose(self, history: list[dict], interaction: dict) -> dict:
         """The one place output is computed. `history` is verified and already capped."""
@@ -88,16 +90,12 @@ def _reconstruct(history: list[dict]) -> list[float]:
     return mastery
 
 
-def _copy(interaction: dict) -> dict:
-    copied = dict(interaction)
-    if "required_concept_ids" in copied:
-        copied["required_concept_ids"] = list(copied["required_concept_ids"])
-    return copied
-
-
 def _validate(interaction: dict) -> None:
     ids = [interaction.get("concept_id"), *interaction.get("required_concept_ids", [])]
     if not all(isinstance(i, int) and 0 <= i < N_CONCEPTS for i in ids):
         raise ValueError(f"concept ids must be ints in 0..{N_CONCEPTS - 1}, got {ids}")
     if interaction.get("correct") not in (1, 0, -1):
         raise ValueError(f"correct must be 1, 0 or -1, got {interaction.get('correct')!r}")
+    gap = interaction.get("steps_since_last")
+    if gap is not None and (not isinstance(gap, int) or gap < 0):
+        raise ValueError(f"steps_since_last must be a non-negative int when given, got {gap!r}")
