@@ -120,6 +120,48 @@ Inference latency must stay under 10 ms on CPU (P95) with a history of 50.
 - Extra `[train]`: pandas, scikit-learn.
 - Extra `[eval]`: matplotlib, seaborn, scipy.
 
+## Synthetic data
+
+`glasskt.synth` generates 1,000 prerequisite-aware simulated students
+(`python -m glasskt.synth --n 1000 --seed 42 [--qmatrix PATH]`, or `make synth`).
+The Q-Matrix path follows the rule above. Output: `data/synth_15c.csv`
+(not committed), `data/folds.json` (committed: 5 student-level folds stratified
+by group, seed 42) and `results/synth_sanity/` (committed PNGs and
+`summary.json`).
+
+- Latent mastery per concept: Beta(2,5) for half the students ("low"), Beta(5,2)
+  for the other half ("high").
+- Effective mastery of `c` is
+  `min(true[c], min over prerequisites p up to depth 2 of true[p] + offset)`,
+  with `offset = 0.0` (`SynthConfig.prereq_offset`). One function,
+  `effective_mastery`, computes it; P(correct), the curriculum gate and the
+  bottleneck label all use it. P(correct) is
+  `0.1 + 0.8 * sigmoid(6 * (min effective mastery over the required concepts - 0.5) - difficulty)`.
+- Causal bottleneck label (`true_bottleneck`, -1 unless the answer was wrong),
+  from the state at answer time: the binding required concept `r*` is the
+  required concept with the lowest effective mastery (ties go to the earlier
+  one, so the asked concept first). The label is `r*` itself if its own true
+  mastery is the binding term, otherwise the prerequisite whose
+  `true[p] + offset` is binding. Ties go to the deeper prerequisite: a
+  prerequisite beats the concept itself, a deeper level (shortest path from the
+  concept) beats a shallower one, and the lower id wins at equal depth.
+- Curriculum: three chapter tracks (concepts 0-4, 5-9, 10-14, each in order).
+  With probability 0.7 a step picks a chapter uniformly and asks that chapter's
+  current concept; otherwise (0.3) it is a random review concept. A chapter
+  moves to its next concept when the current concept's effective mastery is at
+  least 0.7 or after 12 verified attempts on it (any step on that concept
+  counts). The last concept of a chapter stays current.
+- `correct == -1` rows (10%) do not change latent state or the attempt counts
+  and are not training targets.
+- `steps_since_last` in the CSV follows the engine's derivation rule exactly.
+- `results/synth_sanity/summary.json` reports rows per concept (count and
+  percent), the share of wrong answers whose true bottleneck is not the asked
+  concept (overall, per group, per chapter) and an `acceptance` block. The
+  acceptance bar is every concept at least 3% of rows and an overall share of at
+  least 15%. If it fails, report the numbers; do not tune parameters to pass.
+- That share depends on the Q-Matrix (the bundled one is a placeholder). After
+  swapping in the real one, re-run `make synth` and read `summary.json`.
+
 ## Data and seeds
 
 - Seeds: 42.

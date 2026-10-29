@@ -11,6 +11,7 @@ rule-based update, so Members 2 and 4 can integrate now. The trained
 ```bash
 pip install -e ./ml/glasskt     # from the repo root
 cd ml/glasskt && make test
+make synth      # 1,000 synthetic students, folds and sanity plots (needs the [eval] extra)
 ```
 
 - The frozen rules are in [CLAUDE.md](CLAUDE.md). They win over every other doc.
@@ -21,4 +22,5 @@ cd ml/glasskt && make test
   working on top of the new engine until Member 4 migrates.
 - The bundled Q-Matrix is a placeholder (`"placeholder": true`). Point
   `SHIKSHA_QMATRIX` at the real `data/q_matrix.json` to use the team's version.
+- `src/glasskt/synth.py` is the synthetic student generator; see the "Synthetic data" section of CLAUDE.md.
 - Member spec: `docs/members/member-1.md`.
