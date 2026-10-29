@@ -1,0 +1,132 @@
+"""ShikshaTrace FastMCP Server Bridge.
+
+Exposes the Socratic tutoring pipeline to host LLM applications (ChatGPT plugin / MCP client)
+as part of the Dual-Mode Architecture (ChatGPT plugin via MCP server + React analytics dashboard).
+Configured for streamable HTTP, SSE, and stdio transports.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from typing import Any, Optional
+
+from mcp.server.fastmcp import FastMCP
+
+from backend.app.config import get_settings
+from backend.app.pipeline import OrchestrationPipeline
+from shared.schemas import EvaluateRequest
+
+log = logging.getLogger("shikshatrace.mcp")
+
+# Pipeline singleton for the MCP server
+_pipeline: Optional[OrchestrationPipeline] = None
+
+
+def get_pipeline() -> OrchestrationPipeline:
+    """Return cached OrchestrationPipeline instance or initialize a new one."""
+    global _pipeline
+    if _pipeline is None:
+        _pipeline = OrchestrationPipeline(get_settings())
+    return _pipeline
+
+
+# FastMCP Server Instance
+mcp = FastMCP(
+    name="ShikshaTrace Socratic Tutor",
+    instructions=(
+        "ShikshaTrace is a Socratic CBSE Class 10 Maths reasoning tutor. "
+        "Call tutor_next_move on every student doubt or step to trace mastery, "
+        "award XP, detect solution leakage, and generate pedagogical instructions."
+    ),
+    host="0.0.0.0",
+    port=8001,
+)
+
+
+@mcp.tool()
+def tutor_next_move(
+    student_id: str,
+    current_prompt: str,
+    chat_history_summary: str = "",
+) -> dict[str, Any]:
+    """Evaluate a student's prompt and get the tutor's next pedagogical move.
+
+    Args:
+        student_id: Unique student identifier (e.g. 'stu_101').
+        current_prompt: Student's raw maths question or reasoning step.
+        chat_history_summary: Optional summary of prior 1-3 turns for context.
+
+    Returns:
+        Validated JSON response containing pedagogical_instruction, concept_id,
+        prompt_level, csi_score, lis_score, xp_awarded, and updated_mastery_vector.
+    """
+    pipeline = get_pipeline()
+    req = EvaluateRequest(
+        student_id=student_id,
+        current_prompt=current_prompt,
+        chat_history_summary=chat_history_summary or "",
+    )
+    result = pipeline.evaluate(req)
+    return result.model_dump()
+
+
+@mcp.tool()
+def get_student_profile(student_id: str) -> dict[str, Any]:
+    """Retrieve a student's current 15-concept mastery vector, XP, and turn history.
+
+    Args:
+        student_id: Unique student identifier.
+
+    Returns:
+        Student profile including mastery vector and history.
+    """
+    pipeline = get_pipeline()
+    profile = pipeline.store.get_student_state(student_id)
+    return profile.model_dump()
+
+
+@mcp.tool()
+def reset_student(student_id: str) -> dict[str, Any]:
+    """Reset a student's session to cold-start defaults (0.50 mastery, 0 XP).
+
+    Args:
+        student_id: Unique student identifier to reset.
+
+    Returns:
+        Cold-start student profile.
+    """
+    pipeline = get_pipeline()
+    profile = pipeline.store.reset_student_state(student_id)
+    return profile.model_dump()
+
+
+# Convenience factory helpers for Starlette / ASGI integration
+def create_sse_app():
+    """Return the Starlette ASGI application configured for SSE transport."""
+    return mcp.sse_app()
+
+
+def create_streamable_http_app():
+    """Return the Starlette ASGI application configured for streamable HTTP transport."""
+    return mcp.streamable_http_app()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="ShikshaTrace FastMCP Server")
+    parser.add_argument(
+        "--transport",
+        choices=["sse", "streamable-http", "stdio"],
+        default="sse",
+        help="Transport protocol (sse, streamable-http, or stdio)",
+    )
+    parser.add_argument("--host", default="0.0.0.0", help="Bind host for network transports")
+    parser.add_argument("--port", type=int, default=8001, help="Bind port for network transports")
+    args = parser.parse_args()
+
+    mcp.settings.host = args.host
+    mcp.settings.port = args.port
+
+    print(f"Starting ShikshaTrace FastMCP Server on {args.host}:{args.port} using {args.transport} transport...")
+    mcp.run(transport=args.transport)
+

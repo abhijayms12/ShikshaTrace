@@ -11,7 +11,7 @@ from backend.app.config import Settings
 from backend.app.slot_engine import SlotEngine, build_instruction, build_upgrade_prompt
 from backend.app.state_store import create_state_store
 from evaluator.mock import MockPromptEvaluator
-from ml.glasskt.mock import MockMasteryEngine
+from glasskt import MockGlassKTEngine
 from ml.pathforge.mock import MockScheduler
 from shared.concepts import CONCEPT_NAMES
 from shared.constants import LEAKAGE_GUARDRAIL_LIS, AffectState, RLAction, compute_xp
@@ -68,7 +68,7 @@ class OrchestrationPipeline:
         self.store = create_state_store(settings.redis_url)
         self.slot_engine = SlotEngine()
         self.mock_evaluator = MockPromptEvaluator()
-        self.mock_engine = MockMasteryEngine()
+        self.mock_engine = MockGlassKTEngine(q_matrix_path="data/q_matrix.json")
         self.mock_scheduler = MockScheduler()
         demo = settings.demo_mode
         self.evaluator = _pick(
@@ -122,23 +122,23 @@ class OrchestrationPipeline:
         xp = compute_xp(ev.prompt_level, ev.csi_score, ev.lis_score)
 
         # Step 3: GlassKT Step
-        interaction = Interaction(
-            concept_id=ev.identified_concept_id,
-            required_concept_ids=ev.required_concept_ids,
-            is_step_correct=ev.is_step_correct,
-            estimated_difficulty=ev.estimated_difficulty,
-        )
-        new_mastery, bottleneck = self._call(
+        engine_history = self.store.get_engine_history(req.student_id)
+        new_interaction = {
+            "concept_id": ev.identified_concept_id,
+            "required_concept_ids": list(ev.required_concept_ids),
+            "correct": ev.is_step_correct,
+            "difficulty": ev.estimated_difficulty,
+        }
+        out = self._call(
             self.engine,
             self.mock_engine,
             "update_and_diagnose",
-            list(profile.mastery_vector),
-            interaction,
+            engine_history,
+            new_interaction,
         )
-        # Contract Rule: unverifiable step (-1) never updates mastery
-        if ev.is_step_correct == -1:
-            new_mastery = list(profile.mastery_vector)
-        new_mastery = [round(min(1.0, max(0.0, m)), 4) for m in new_mastery]
+        new_mastery = out["mastery_vector"]
+        bottleneck = out["bottleneck_concept_id"]
+        self.store.set_engine_history(req.student_id, out.get("history", []))
 
         # Update error streak logic
         streak = profile.error_streak
