@@ -12,6 +12,8 @@ rule-based update, so Members 2 and 4 can integrate now. The trained
 pip install -e ./ml/glasskt     # from the repo root
 cd ml/glasskt && make test
 make synth      # 1,000 synthetic students, folds and sanity plots (needs the [eval] extra)
+make train      # GlassKT on fold 0 -> artifacts/glasskt_weights.pt, config.json, results/*.csv
+make train-free # ablation with the free prediction head
 ```
 
 - The frozen rules are in [CLAUDE.md](CLAUDE.md). They win over every other doc.
@@ -23,4 +25,6 @@ make synth      # 1,000 synthetic students, folds and sanity plots (needs the [e
 - The bundled Q-Matrix is a placeholder (`"placeholder": true`). Point
   `SHIKSHA_QMATRIX` at the real `data/q_matrix.json` to use the team's version.
 - `src/glasskt/synth.py` is the synthetic student generator; see the "Synthetic data" section of CLAUDE.md.
+- `src/glasskt/model.py` and `src/glasskt/train.py` are the structured-head GlassKT model and its
+  training; see the "Model and training" section of CLAUDE.md. `inference.py` does not wrap them yet.
 - Member spec: `docs/members/member-1.md`.

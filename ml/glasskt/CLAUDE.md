@@ -162,6 +162,53 @@ by group, seed 42) and `results/synth_sanity/` (committed PNGs and
 - That share depends on the Q-Matrix (the bundled one is a placeholder). After
   swapping in the real one, re-run `make synth` and read `summary.json`.
 
+## Model and training
+
+`glasskt.model.GlassKT` (PyTorch, `num_concepts` parameter) and `glasskt.train`
+(`python -m glasskt.train --fold 0`, or `make train`; `make train-free` for the
+ablation). Needs the `[train]` extra.
+
+- Inputs per verified step: required-concept multi-hot `q`, logged difficulty
+  `d`, response `correct` (0/1) and `steps_since_last` as `floor(log2(1 + gap))`
+  capped at 7 (8 buckets). Rows with `correct == -1` are dropped from sequences.
+- Question embedding (Rasch style): `e_q = (q @ E) / sum(q) + d * (q @ D) / sum(q)`.
+  Interaction embedding = `e_q` + response embedding + steps-bucket embedding.
+- Encoder: 2 layers, 4 heads, hidden 64, dropout 0.2, pre-norm with residuals,
+  causal self-attention. A learned decay `-softplus(theta_h) * distance` is added
+  to the attention logits before the softmax, `theta` per head per layer,
+  initialised so `softplus(theta) = theta_init` (default 0.1).
+- Mastery head: `m_t = sigmoid(Linear(hidden -> num_concepts)(h_t))`, the state
+  after step t.
+- Structured prediction for the next item `(q', d')`: weighted softmin
+  `s = -tau * log(sum_c q'_c exp(-m_c / tau) / sum_c q'_c)` with `tau = 0.1`, then
+  `P = sigmoid(logit(clamp(s, 1e-4, 1 - 1e-4)) - beta * d')`, `beta` learned
+  (init 1.0). `q'` is a float tensor so gradients w.r.t. every entry, including
+  zeros, are defined (this is what gradient attribution uses).
+- Ablation `--head free`: `P = sigmoid(Linear([h_t, e_q']))`. Its mastery output
+  gets no training signal, so mastery validity is only reported for the
+  structured head.
+- Training data: `data/synth_15c.csv` with `data/folds.json`. Windows of at most
+  50 steps, stride 25 (a window that adds nothing beyond the previous one is
+  skipped). Target is the next verified step's correctness. Fold k is the test
+  fold, fold `(k + 1) % 5` is the validation fold, the other three train.
+- Training reads only the logged columns (`difficulty_logged`), never
+  `difficulty_true`, `true_mastery` or `true_bottleneck`. `true_mastery` is read
+  afterwards, by evaluation code only.
+- Loss: BCE on the next-step prediction. Adam lr 1e-3, batch 64, at most 50
+  epochs, early stopping on validation AUC (patience 5), seed 42. CPU, or CUDA if
+  available.
+- Evaluation scores each test target once (from the first window that covers
+  it). Outputs: `results/glasskt_train.csv` (auc, acc, f1, rmse, ece, the learned
+  decay per layer and head, beta, training time),
+  `results/glasskt_mastery_validity.csv` (Spearman and Pearson between predicted
+  and true mastery, pooled and per concept, plus the ECE of the next-step
+  predictions), `artifacts/glasskt_weights.pt` and `artifacts/config.json`
+  (hyperparameters, `num_concepts`, Q-Matrix SHA-256, git SHA and whether the tree
+  was dirty, learned decay and beta).
+- The model files are not the engine yet: `GlassKTEngine` (`inference.py`) still
+  has to wrap them behind the API above, including the cold-start blend and
+  gradient attribution.
+
 ## Data and seeds
 
 - Seeds: 42.
