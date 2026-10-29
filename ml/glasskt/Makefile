@@ -22,6 +22,7 @@ train:
 train-free:
 	$(PYTHON) -m glasskt.train --fold 0 --head free --out results/tmp/free/glasskt_weights.pt
 
-# Not built yet: this fails loudly so nothing mistakes it for a pass.
+# GlassKTEngine latency, 1,000 calls with a 50-step history -> results/engine_latency.json.
+# Exits 1 if either path has P95 >= 10 ms.
 bench:
-	@echo "bench: not implemented yet" >&2; exit 1
+	$(PYTHON) eval/benchmark.py

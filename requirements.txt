@@ -8,6 +8,7 @@ pydantic-settings>=2.0
 httpx>=0.27
 pytest>=8.0
 redis>=5.0        # only used when REDIS_URL is set
+mcp<2             # backend/mcp_server.py and backend/tests/test_fastmcp_server.py use the 1.x FastMCP API
 
 # TODO(member-1): torch, numpy, pandas, scikit-learn (GlassKT)
 # TODO(member-2): gymnasium, stable-baselines3 (PathForge)

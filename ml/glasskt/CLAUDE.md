@@ -87,14 +87,16 @@ first if the team disagrees):
 - "Candidates" means `concept_id`, the `required_concept_ids`, and the
   prerequisites of those up to 2 levels.
 - Bottleneck ties go to `concept_id`, then the required concepts, then the
-  prerequisites (matches the old `ml/glasskt/mock.py`).
+  prerequisites.
 - The mock's `model` is the rule-based update replayed over the history from
   0.50: right gives `m += 0.1 * (1 - m)`, wrong gives `m -= 0.1 * m`. The mock
   reports "lowest_mastery" even after a wrong answer; the real engine reports
   "attribution" there.
-- `ml/glasskt/mock.py` (`MockMasteryEngine`) is a legacy adapter with the old
-  `(mastery, interaction)` signature for `backend/app/pipeline.py`. It is not
-  part of this contract and goes away when Member 4 migrates.
+- The legacy `MockMasteryEngine` adapter (old `(mastery, interaction)` signature) is
+  deleted: the backend now calls `update_and_diagnose(history, new_interaction)`.
+- Every engine also exposes `model_mastery(history) -> list[float]`: its own
+  mastery (15 floats, unrounded, before the cold-start blend) after a verified,
+  `steps_since_last`-filled history. The contract test uses it to check the blend.
 
 ## Q-Matrix path
 
@@ -205,9 +207,38 @@ ablation). Needs the `[train]` extra.
   predictions), `artifacts/glasskt_weights.pt` and `artifacts/config.json`
   (hyperparameters, `num_concepts`, Q-Matrix SHA-256, git SHA and whether the tree
   was dirty, learned decay and beta).
-- The model files are not the engine yet: `GlassKTEngine` (`inference.py`) still
-  has to wrap them behind the API above, including the cold-start blend and
-  gradient attribution.
+## Engine and simulator
+
+`glasskt.inference.GlassKTEngine` (`src/glasskt/inference.py`; the backend imports it as
+`ml.glasskt.inference.GlassKTEngine`) wraps the trained structured-head model behind the API above.
+
+- Weights and `config.json` are loaded once in `__init__` (CPU, eval mode,
+  `torch.set_num_threads(1)`). Default weights: `artifacts/glasskt_weights.pt`. Only the
+  structured head is accepted. If the Q-Matrix differs from the training one (SHA-256 in
+  `config.json`), `qmatrix_matches_training` is False and a warning is logged.
+- Each call runs one forward pass over the verified history (at most 50 steps). `mastery_vector`
+  is `0.5 * (1 - w) + m * w` with `m` the mastery head after the last verified step.
+- `correct == 0`: `q'` is a float vector over all 15 concepts (required = 1, others 0, an empty
+  required list means `[concept_id]`), `d'` is the interaction's difficulty, and
+  `g = d logit P / d q'` at the model's mastery after the new step. Candidates are scored
+  `(1 - m_c) * |g_c| / max over candidates |g|`, with `m_c` the returned (blended) mastery. The
+  bottleneck is the argmax (ties go to candidate order), source "attribution", and every
+  candidate score is returned. If `max |g|` is 0 (for example one candidate) the score is `1 - m_c`.
+- `correct == 1`, `-1` and the cold start follow the behaviour rules above. All use `_diagnose`.
+- Latency: `python eval/benchmark.py` (`make bench`) reports P50/P95/P99 for the forward-only and
+  attribution paths on a 50-step history. Target: P95 under 10 ms.
+- Known limit: for a one-concept item the gradient w.r.t. its own `q'` entry is exactly 0, so that
+  concept scores 0 and only prerequisites can win. On fold 0 this attribution matches the
+  generator's `true_bottleneck` on 62.9% of wrong answers, against 77.0% for the lowest-mastery
+  candidate and 82.6% for always blaming the asked concept. Treat the score as a ranking signal,
+  not a diagnosis, until the team decides on another rule.
+
+`glasskt.synth.SimStudent(seed, group=None, qmatrix=None)` is a steppable simulated student for RL
+environments: `reset()`, `step(concept_id, required_concept_ids, difficulty) -> 0/1`,
+`true_mastery()` (evaluation only), `effective_mastery()` and `true_bottleneck(required)`. It uses
+the same `required_state`, `p_correct_fn` and `apply_outcome` as the batch generator (a test replays
+batch students through it). It has no curriculum: the caller picks every concept. Same seed and same
+steps give the same outcomes.
 
 ## Data and seeds
 

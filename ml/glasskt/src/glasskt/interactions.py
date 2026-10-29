@@ -1,6 +1,8 @@
 """Interaction helpers shared by every engine (mock now, the trained engine later)."""
 from __future__ import annotations
 
+from .constants import N_CONCEPTS
+
 
 def copy_interaction(interaction: dict) -> dict:
     copied = dict(interaction)
@@ -38,3 +40,15 @@ def fill_steps_since_last(verified: list[dict], new_interaction: dict) -> tuple[
     if new.get("steps_since_last") is None:
         new["steps_since_last"] = derive_steps_since_last(filled, new["concept_id"])
     return filled, new
+
+
+def validate_interaction(interaction: dict) -> None:
+    """Raise ValueError unless the ids, `correct` and (when given) `steps_since_last` are valid."""
+    ids = [interaction.get("concept_id"), *interaction.get("required_concept_ids", [])]
+    if not all(isinstance(i, int) and 0 <= i < N_CONCEPTS for i in ids):
+        raise ValueError(f"concept ids must be ints in 0..{N_CONCEPTS - 1}, got {ids}")
+    if interaction.get("correct") not in (1, 0, -1):
+        raise ValueError(f"correct must be 1, 0 or -1, got {interaction.get('correct')!r}")
+    gap = interaction.get("steps_since_last")
+    if gap is not None and (not isinstance(gap, int) or gap < 0):
+        raise ValueError(f"steps_since_last must be a non-negative int when given, got {gap!r}")
