@@ -1,8 +1,6 @@
-"""GlassKT training script (Member 1).
+"""Moved: GlassKT training now lives in src/glasskt/train.py.
 
-TODO(member-1): ASSISTments benchmarks, then synthetic trace of 1,000 students on the 15 concepts;
-baselines BKT, DKT, DKVMN, AKT; export glasskt_weights.pt.
+    python -m glasskt.train --fold 0        # or: cd ml/glasskt && make train
+
+Protocol: see "Model and training" in ml/glasskt/CLAUDE.md.
 """
-
-if __name__ == "__main__":
-    raise NotImplementedError("TODO(member-1): training not implemented in the scaffold")

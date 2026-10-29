@@ -1,6 +1,7 @@
 """Q-Matrix loading, validation and prerequisite lookup."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from importlib import resources
@@ -55,6 +56,16 @@ class QMatrix:
         seeds = list(dict.fromkeys([concept_id, *required_concept_ids]))
         prereqs = {p for c in seeds for p in self.prereqs_up_to(c, depth)}
         return seeds + sorted(prereqs - set(seeds))
+
+
+def qmatrix_sha256(q_matrix_path: str | os.PathLike | None = None) -> str:
+    """SHA-256 of the Q-Matrix file that `load_qmatrix` would read (same path rules)."""
+    path = q_matrix_path if q_matrix_path is not None else os.environ.get(QMATRIX_ENV_VAR) or None
+    if path is None:
+        data = resources.files("glasskt").joinpath("data/q_matrix_placeholder.json").read_bytes()
+    else:
+        data = Path(path).read_bytes()
+    return hashlib.sha256(data).hexdigest()
 
 
 def load_qmatrix(q_matrix_path: str | os.PathLike | None = None) -> QMatrix:

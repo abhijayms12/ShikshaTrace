@@ -1,0 +1,78 @@
+{
+ "model": {
+  "num_concepts": 15,
+  "hidden": 64,
+  "heads": 4,
+  "layers": 2,
+  "dropout": 0.2,
+  "theta_init": 0.1,
+  "tau": 0.1,
+  "beta_init": 1.0,
+  "head": "structured"
+ },
+ "num_concepts": 15,
+ "train": {
+  "fold": 0,
+  "val_fold": 1,
+  "lr": 0.001,
+  "batch_size": 64,
+  "max_epochs": 50,
+  "patience": 5,
+  "seed": 42,
+  "max_len": 50,
+  "stride": 25,
+  "device": "cpu"
+ },
+ "qmatrix_sha256": "425de379e1f30c77076ecd0f44b14989abaf23d5bb1c7ecd2b0ba9ba0be4257c",
+ "git": {
+  "sha": "e41dcf95dbaa93c8403c2eff58d9f5d0698d3d85",
+  "dirty": true
+ },
+ "data": {
+  "csv": "data/synth_15c.csv",
+  "folds": "data/folds.json"
+ },
+ "learned": {
+  "decay_softplus_theta": [
+   [
+    0.09702891856431961,
+    0.09524138271808624,
+    0.09700871258974075,
+    0.09695245325565338
+   ],
+   [
+    0.0984802395105362,
+    0.09794915467500687,
+    0.09721693396568298,
+    0.09690763056278229
+   ]
+  ],
+  "theta_raw": [
+   [
+    -2.283839464187622,
+    -2.30334210395813,
+    -2.284058094024658,
+    -2.2846667766571045
+   ],
+   [
+    -2.2682552337646484,
+    -2.273932456970215,
+    -2.2818081378936768,
+    -2.285151958465576
+   ]
+  ],
+  "beta": 0.9343874454498291
+ },
+ "result": {
+  "best_epoch": 5,
+  "epochs_run": 10,
+  "val_auc": 0.6664595685974952,
+  "auc": 0.674381,
+  "acc": 0.631556,
+  "f1": 0.61665,
+  "rmse": 0.477833,
+  "ece": 0.029189,
+  "n_targets": 9361,
+  "train_seconds": 3.3
+ }
+}

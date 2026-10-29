@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install test synth train bench
+.PHONY: install test synth train train-free bench
 
 install:
 	$(PYTHON) -m pip install -e ".[train,eval]" pytest
@@ -13,9 +13,15 @@ test:
 synth:
 	$(PYTHON) -m glasskt.synth --n 1000 --seed 42 --out-dir data --sanity-dir results/synth_sanity $(if $(QMATRIX),--qmatrix $(QMATRIX))
 
-# Not built yet: these fail loudly so nothing mistakes them for a pass.
+# Fold 0 of data/synth_15c.csv (run `make synth` first): artifacts/glasskt_weights.pt (committed),
+# artifacts/config.json, results/glasskt_train.csv, results/glasskt_mastery_validity.csv.
 train:
-	@echo "train: not implemented yet" >&2; exit 1
+	$(PYTHON) -m glasskt.train --fold 0 --out artifacts/glasskt_weights.pt
 
+# Ablation: free head Linear(hidden + e_q' -> 1). Weights go to results/tmp (not committed); metrics join the same CSV.
+train-free:
+	$(PYTHON) -m glasskt.train --fold 0 --head free --out results/tmp/free/glasskt_weights.pt
+
+# Not built yet: this fails loudly so nothing mistakes it for a pass.
 bench:
 	@echo "bench: not implemented yet" >&2; exit 1
