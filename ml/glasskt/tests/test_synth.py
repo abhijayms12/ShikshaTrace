@@ -165,6 +165,17 @@ def test_sanity_stats(result):
     assert s["n_students"] == N and s["n_rows"] == len(result.rows)
     assert 0 <= s["prereq_bottleneck_fraction"] <= 1
     assert 0.3 < s["accuracy_verified"] < 0.8
+    per_concept = s["rows_per_concept"]
+    assert sorted(per_concept, key=int) == [str(c) for c in range(15)]
+    assert sum(v["count"] for v in per_concept.values()) == s["n_rows"]
+    assert abs(sum(v["pct"] for v in per_concept.values()) - 100) < 0.2
+    assert set(s["prereq_bottleneck_fraction_by_group"]) == set(GROUPS)
+    assert set(s["prereq_bottleneck_fraction_by_chapter"]) == {
+        "Quadratic (0-4)", "Arithmetic progression (5-9)", "Coordinate geometry (10-14)"}
+    assert all(0 <= v <= 1 for v in s["prereq_bottleneck_fraction_by_chapter"].values())
+    assert set(s["acceptance"]) == {
+        "min_concept_share_pct", "every_concept_at_least_3pct_of_rows", "prereq_bottleneck_fraction_at_least_15pct"}
+    assert s["prereq_offset"] == 0.0
     json.dumps(s)
 
 

@@ -130,21 +130,37 @@ by group, seed 42) and `results/synth_sanity/` (committed PNGs and
 `summary.json`).
 
 - Latent mastery per concept: Beta(2,5) for half the students ("low"), Beta(5,2)
-  for the other half ("high"). Effective mastery of `c` is
-  `min(true[c], min over prerequisites p up to depth 2 of true[p] + offset)`.
-- `correct == -1` rows (10%) do not change latent state and are not training
-  targets. `true_bottleneck` is -1 unless the answer was wrong; otherwise it is
-  the lowest true-mastery concept among the required concepts plus their
-  prerequisites up to 2 levels.
+  for the other half ("high").
+- Effective mastery of `c` is
+  `min(true[c], min over prerequisites p up to depth 2 of true[p] + offset)`,
+  with `offset = 0.0` (`SynthConfig.prereq_offset`). One function,
+  `effective_mastery`, computes it; P(correct), the curriculum gate and the
+  bottleneck label all use it. P(correct) is
+  `0.1 + 0.8 * sigmoid(6 * (min effective mastery over the required concepts - 0.5) - difficulty)`.
+- Causal bottleneck label (`true_bottleneck`, -1 unless the answer was wrong),
+  from the state at answer time: the binding required concept `r*` is the
+  required concept with the lowest effective mastery (ties go to the earlier
+  one, so the asked concept first). The label is `r*` itself if its own true
+  mastery is the binding term, otherwise the prerequisite whose
+  `true[p] + offset` is binding. Ties go to the deeper prerequisite: a
+  prerequisite beats the concept itself, a deeper level (shortest path from the
+  concept) beats a shallower one, and the lower id wins at equal depth.
+- Curriculum: three chapter tracks (concepts 0-4, 5-9, 10-14, each in order).
+  With probability 0.7 a step picks a chapter uniformly and asks that chapter's
+  current concept; otherwise (0.3) it is a random review concept. A chapter
+  moves to its next concept when the current concept's effective mastery is at
+  least 0.7 or after 12 verified attempts on it (any step on that concept
+  counts). The last concept of a chapter stays current.
+- `correct == -1` rows (10%) do not change latent state or the attempt counts
+  and are not training targets.
 - `steps_since_last` in the CSV follows the engine's derivation rule exactly.
-- Tuned value: `prereq_offset = -0.10`, not the +0.15 first proposed. At +0.15
-  only 14% of wrong answers traced to a prerequisite, because curriculum
-  students have usually mastered the prerequisites before reaching a concept.
-  Measured at n=1000, seed 42: +0.15 gives 14%, 0.00 gives 21%, -0.05 gives
-  32%, -0.10 gives 39%, -0.15 gives 43%. The target is 25-50%.
-- That fraction depends on the Q-Matrix. After swapping in the real one, re-run
-  `make synth` and check `prereq_bottleneck_fraction` in
-  `results/synth_sanity/summary.json`.
+- `results/synth_sanity/summary.json` reports rows per concept (count and
+  percent), the share of wrong answers whose true bottleneck is not the asked
+  concept (overall, per group, per chapter) and an `acceptance` block. The
+  acceptance bar is every concept at least 3% of rows and an overall share of at
+  least 15%. If it fails, report the numbers; do not tune parameters to pass.
+- That share depends on the Q-Matrix (the bundled one is a placeholder). After
+  swapping in the real one, re-run `make synth` and read `summary.json`.
 
 ## Data and seeds
 

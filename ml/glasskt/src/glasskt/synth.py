@@ -30,17 +30,20 @@ COLUMNS = [
 ]
 GROUPS = ("low", "high")  # Beta(2,5) and Beta(5,2) latent mastery
 N_FOLDS = 5
+MIN_CONCEPT_SHARE_PCT = 3.0     # acceptance: every concept is at least this % of rows
+MIN_PREREQ_FRACTION = 0.15      # acceptance: share of wrong answers not caused by the asked concept
+
+
+CHAPTERS = ((0, 1, 2, 3, 4), (5, 6, 7, 8, 9), (10, 11, 12, 13, 14))  # quadratics, AP, coordinate geometry
+CHAPTER_NAMES = ("Quadratic (0-4)", "Arithmetic progression (5-9)", "Coordinate geometry (10-14)")
 
 
 @dataclass(frozen=True)
 class SynthConfig:
-    # effective mastery = min(true, min prereq true + offset). The spec started at +0.15, which gave only
-    # ~14% of wrong answers traced to a prerequisite (target 25-50%): curriculum students have usually
-    # mastered the prerequisites before they reach a concept, so a +0.15 cap rarely binds. 0.00 gave ~21%,
-    # -0.05 ~32%, -0.10 ~39%, -0.15 ~43% (n=1000, stable across seeds). -0.10 is mid-range: a concept
-    # cannot be used better than 0.10 below its weakest prerequisite.
-    prereq_offset: float = -0.10
-    mastery_gate: float = 0.7        # advance the curriculum when effective mastery reaches this
+    # effective mastery of c = min(true[c], min over prerequisites p (depth 2) of true[p] + offset)
+    prereq_offset: float = 0.0
+    mastery_gate: float = 0.7        # a chapter moves to its next concept when effective mastery reaches this ...
+    max_attempts: int = 12           # ... or after this many verified attempts on the concept
     p_curriculum: float = 0.7        # else a random review concept
     p_extra_prereq: float = 0.3      # chance a step also requires one direct prerequisite
     floor: float = 0.1               # P(correct) = floor + span * sigmoid(slope * (min eff - 0.5) - difficulty)
@@ -78,33 +81,99 @@ def assign_groups(n: int, seed: int) -> list[str]:
     return np.random.default_rng([seed, 0]).permutation(labels).tolist()
 
 
+PrereqIndex = dict[int, list[tuple[int, int]]]  # concept -> [(prerequisite id, level)] sorted by id
+
+
+def prereq_index(qm: QMatrix) -> PrereqIndex:
+    return {c: sorted(qm.prereq_depths(c, PREREQ_DEPTH).items()) for c in range(N_CONCEPTS)}
+
+
+def effective_mastery(true, concept: int, index: PrereqIndex, offset: float) -> tuple[float, int]:
+    """(effective mastery of `concept`, the concept whose term is binding).
+
+    effective = min(true[concept], min over prerequisites p up to depth 2 of true[p] + offset).
+    The binding concept is the one whose term attains that minimum: `concept` itself, or the
+    prerequisite. Ties go to the deeper prerequisite (a prerequisite beats `concept` itself; a
+    deeper level beats a shallower one; the lower id wins at equal depth).
+
+    This is the single source of effective mastery: P(correct), the curriculum gate and the
+    bottleneck label all go through it.
+    """
+    best, best_level, binding = float(true[concept]), 0, concept
+    for p, level in index[concept]:
+        term = float(true[p]) + offset
+        if term < best or (term == best and level > best_level):
+            best, best_level, binding = term, level, p
+    return best, binding
+
+
+def required_state(true, required: list[int], index: PrereqIndex, offset: float) -> tuple[float, int, float]:
+    """(min effective mastery over `required`, bottleneck label if the answer is wrong, mean effective mastery).
+
+    The binding required concept r* is the one with the lowest effective mastery (ties go to
+    the earlier one, so the asked concept first). The label is r* itself if its own mastery is
+    the binding term, else the binding prerequisite.
+    """
+    best, label, effs = None, -1, []
+    for r in required:
+        eff, binding = effective_mastery(true, r, index, offset)
+        effs.append(eff)
+        if best is None or eff < best:
+            best, label = eff, binding
+    return best, label, sum(effs) / len(effs)
+
+
+class Curriculum:
+    """Three chapter tracks, each walked in order. A chapter moves to its next concept when its
+    current concept's effective mastery reaches the gate or it has had `max_attempts` verified
+    attempts. The last concept of a chapter stays current."""
+
+    def __init__(self, gate: float, max_attempts: int):
+        self.gate, self.max_attempts = gate, max_attempts
+        self.position = [0] * len(CHAPTERS)
+        self.attempts = [0] * N_CONCEPTS
+
+    def current(self, chapter: int) -> int:
+        return CHAPTERS[chapter][self.position[chapter]]
+
+    def record_attempt(self, concept: int) -> None:
+        self.attempts[concept] += 1
+
+    def advance(self, effective) -> None:
+        """`effective(concept)` is the effective mastery of a concept right now."""
+        for chapter, concepts in enumerate(CHAPTERS):
+            while self.position[chapter] < len(concepts) - 1:
+                c = self.current(chapter)
+                if effective(c) >= self.gate or self.attempts[c] >= self.max_attempts:
+                    self.position[chapter] += 1
+                else:
+                    break
+
+
 def _simulate_student(sid: int, group: str, seed: int, qm: QMatrix, cfg: SynthConfig):
     rng = np.random.default_rng([seed, 1, sid])
     a, b = cfg.beta_low if group == GROUPS[0] else cfg.beta_high
     true = rng.beta(a, b, size=N_CONCEPTS)
 
     direct = {c: list(qm.prerequisites[c]) for c in range(N_CONCEPTS)}
-    deep = {c: np.array(qm.prereqs_up_to(c, PREREQ_DEPTH), dtype=int) for c in range(N_CONCEPTS)}
-
-    def eff(c: int) -> float:
-        if len(deep[c]) == 0:
-            return float(true[c])
-        return float(min(true[c], true[deep[c]].min() + cfg.prereq_offset))
+    index = prereq_index(qm)
+    curriculum = Curriculum(cfg.mastery_gate, cfg.max_attempts)
 
     rows, p_correct, mean_eff = [], [], []
-    cur = 0
     n_verified, last_pos = 0, {}
     for step in range(int(rng.integers(cfg.len_min, cfg.len_max + 1))):
-        while cur < N_CONCEPTS - 1 and eff(cur) >= cfg.mastery_gate:
-            cur += 1
-        concept = cur if rng.random() < cfg.p_curriculum else int(rng.integers(N_CONCEPTS))
+        curriculum.advance(lambda c: effective_mastery(true, c, index, cfg.prereq_offset)[0])
+        if rng.random() < cfg.p_curriculum:
+            concept = curriculum.current(int(rng.integers(len(CHAPTERS))))
+        else:
+            concept = int(rng.integers(N_CONCEPTS))  # review
         required = [concept]
         extra, pick = rng.random(), rng.random()
         if extra < cfg.p_extra_prereq and direct[concept]:
             required.append(int(direct[concept][int(pick * len(direct[concept]))]))
         difficulty = float(rng.uniform(-1.0, 1.0))
-        effs = [eff(c) for c in required]
-        p = cfg.floor + cfg.span * _sigmoid(cfg.slope * (min(effs) - 0.5) - difficulty)
+        min_eff, label, mean_req_eff = required_state(true, required, index, cfg.prereq_offset)
+        p = cfg.floor + cfg.span * _sigmoid(cfg.slope * (min_eff - 0.5) - difficulty)
         is_right = rng.random() < p
         unverifiable = rng.random() < cfg.p_unverifiable
         hidden = rng.random() < cfg.p_difficulty_hidden
@@ -116,14 +185,14 @@ def _simulate_student(sid: int, group: str, seed: int, qm: QMatrix, cfg: SynthCo
         else:
             correct = int(is_right)
             if not is_right:
-                cands = qm.candidate_ids(concept, required, PREREQ_DEPTH)
-                bottleneck = min(cands, key=lambda c: true[c])  # state at answer time; ties to the asked concept
+                bottleneck = label  # state at answer time
             practised = np.zeros(N_CONCEPTS, dtype=bool)
             practised[required] = True
             true = np.where(practised, true, true * cfg.forget)
             lr = cfg.lr_correct if is_right else cfg.lr_wrong
             for c in required:
                 true[c] += lr * (1.0 - true[c])
+            curriculum.record_attempt(concept)
             last_pos[concept] = n_verified
             n_verified += 1
 
@@ -141,7 +210,7 @@ def _simulate_student(sid: int, group: str, seed: int, qm: QMatrix, cfg: SynthCo
             "true_mastery": [round(float(m), 6) for m in true],  # after this step
         })
         p_correct.append(float(p))
-        mean_eff.append(float(np.mean(effs)))
+        mean_eff.append(mean_req_eff)
     return rows, p_correct, mean_eff
 
 
@@ -191,21 +260,37 @@ def sanity_stats(result: SynthResult) -> dict:
     rows = result.rows
     wrong = [r for r in rows if r["correct"] == 0]
     verified = [r for r in rows if r["correct"] in (0, 1)]
-    off_asked = [r for r in wrong if r["true_bottleneck"] != r["concept_id"]]
 
-    def frac(group: str) -> float:
-        w = [r for r in wrong if r["group"] == group]
-        return round(sum(r["true_bottleneck"] != r["concept_id"] for r in w) / max(1, len(w)), 4)
+    def frac(subset: list[dict]) -> float:
+        """Share of wrong answers whose true bottleneck is not the asked concept."""
+        return round(sum(r["true_bottleneck"] != r["concept_id"] for r in subset) / max(1, len(subset)), 4)
 
+    n_rows = max(1, len(rows))
+    per_concept = {
+        str(c): {"count": count, "pct": round(100 * count / n_rows, 2)}
+        for c in range(N_CONCEPTS)
+        for count in [sum(r["concept_id"] == c for r in rows)]
+    }
+    overall = frac(wrong)
+    min_pct = min(v["pct"] for v in per_concept.values())
     return {
         "n_students": len(result.groups),
         "seed": result.seed,
         "n_rows": len(rows),
         "n_wrong": len(wrong),
         "accuracy_verified": round(sum(r["correct"] for r in verified) / max(1, len(verified)), 4),
-        "unverifiable_fraction": round(sum(r["correct"] == -1 for r in rows) / max(1, len(rows)), 4),
-        "prereq_bottleneck_fraction": round(len(off_asked) / max(1, len(wrong)), 4),
-        "prereq_bottleneck_fraction_by_group": {g: frac(g) for g in GROUPS},
+        "unverifiable_fraction": round(sum(r["correct"] == -1 for r in rows) / n_rows, 4),
+        "rows_per_concept": per_concept,
+        "prereq_bottleneck_fraction": overall,
+        "prereq_bottleneck_fraction_by_group": {g: frac([r for r in wrong if r["group"] == g]) for g in GROUPS},
+        "prereq_bottleneck_fraction_by_chapter": {
+            name: frac([r for r in wrong if r["concept_id"] in CHAPTERS[i]]) for i, name in enumerate(CHAPTER_NAMES)
+        },
+        "acceptance": {
+            "min_concept_share_pct": min_pct,
+            "every_concept_at_least_3pct_of_rows": min_pct >= MIN_CONCEPT_SHARE_PCT,
+            "prereq_bottleneck_fraction_at_least_15pct": overall >= MIN_PREREQ_FRACTION,
+        },
         "prereq_offset": result.config.prereq_offset,
         "qmatrix_placeholder": result.placeholder_qmatrix,
         "config": asdict(result.config),
@@ -332,6 +417,9 @@ def main(argv: list[str] | None = None) -> None:
     print(f"accuracy (verified): {stats['accuracy_verified']:.3f}   unverifiable rows: {stats['unverifiable_fraction']:.3f}")
     print(f"wrong answers whose true bottleneck is not the asked concept: {stats['prereq_bottleneck_fraction']:.3f} "
           f"(by group: {stats['prereq_bottleneck_fraction_by_group']}, prereq_offset={stats['prereq_offset']})")
+    print(f"by chapter: {stats['prereq_bottleneck_fraction_by_chapter']}")
+    print(f"rows per concept (%): { {c: v['pct'] for c, v in stats['rows_per_concept'].items()} }")
+    print(f"acceptance: {stats['acceptance']}")
 
 
 if __name__ == "__main__":

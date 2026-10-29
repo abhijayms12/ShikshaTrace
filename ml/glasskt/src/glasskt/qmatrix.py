@@ -33,6 +33,20 @@ class QMatrix:
         found.discard(concept_id)
         return sorted(found)
 
+    def prereq_depths(self, concept_id: int, depth: int = 2) -> dict[int, int]:
+        """{prerequisite id: level} up to `depth` levels. Level 1 is a direct prerequisite;
+        a concept reachable at several levels gets the shortest one."""
+        if concept_id not in self.prerequisites:
+            raise KeyError(f"unknown concept id {concept_id}")
+        levels: dict[int, int] = {}
+        frontier = [concept_id]
+        for level in range(1, depth + 1):
+            frontier = [p for c in frontier for p in self.prerequisites[c]]
+            for p in frontier:
+                if p != concept_id:
+                    levels.setdefault(p, level)
+        return levels
+
     def candidate_ids(self, concept_id: int, required_concept_ids: list[int] | tuple[int, ...] = (), depth: int = 2) -> list[int]:
         """concept_id, the required concepts, then their prerequisites up to `depth` levels.
 
