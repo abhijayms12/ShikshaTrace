@@ -120,6 +120,32 @@ Inference latency must stay under 10 ms on CPU (P95) with a history of 50.
 - Extra `[train]`: pandas, scikit-learn.
 - Extra `[eval]`: matplotlib, seaborn, scipy.
 
+## Synthetic data
+
+`glasskt.synth` generates 1,000 prerequisite-aware simulated students
+(`python -m glasskt.synth --n 1000 --seed 42 [--qmatrix PATH]`, or `make synth`).
+The Q-Matrix path follows the rule above. Output: `data/synth_15c.csv`
+(not committed), `data/folds.json` (committed: 5 student-level folds stratified
+by group, seed 42) and `results/synth_sanity/` (committed PNGs and
+`summary.json`).
+
+- Latent mastery per concept: Beta(2,5) for half the students ("low"), Beta(5,2)
+  for the other half ("high"). Effective mastery of `c` is
+  `min(true[c], min over prerequisites p up to depth 2 of true[p] + offset)`.
+- `correct == -1` rows (10%) do not change latent state and are not training
+  targets. `true_bottleneck` is -1 unless the answer was wrong; otherwise it is
+  the lowest true-mastery concept among the required concepts plus their
+  prerequisites up to 2 levels.
+- `steps_since_last` in the CSV follows the engine's derivation rule exactly.
+- Tuned value: `prereq_offset = -0.10`, not the +0.15 first proposed. At +0.15
+  only 14% of wrong answers traced to a prerequisite, because curriculum
+  students have usually mastered the prerequisites before reaching a concept.
+  Measured at n=1000, seed 42: +0.15 gives 14%, 0.00 gives 21%, -0.05 gives
+  32%, -0.10 gives 39%, -0.15 gives 43%. The target is 25-50%.
+- That fraction depends on the Q-Matrix. After swapping in the real one, re-run
+  `make synth` and check `prereq_bottleneck_fraction` in
+  `results/synth_sanity/summary.json`.
+
 ## Data and seeds
 
 - Seeds: 42.

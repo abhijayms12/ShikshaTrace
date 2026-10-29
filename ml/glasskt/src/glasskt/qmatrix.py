@@ -33,6 +33,15 @@ class QMatrix:
         found.discard(concept_id)
         return sorted(found)
 
+    def candidate_ids(self, concept_id: int, required_concept_ids: list[int] | tuple[int, ...] = (), depth: int = 2) -> list[int]:
+        """concept_id, the required concepts, then their prerequisites up to `depth` levels.
+
+        Order matters only for ties: the asked concept first, then required, then the rest.
+        """
+        seeds = list(dict.fromkeys([concept_id, *required_concept_ids]))
+        prereqs = {p for c in seeds for p in self.prereqs_up_to(c, depth)}
+        return seeds + sorted(prereqs - set(seeds))
+
 
 def load_qmatrix(q_matrix_path: str | os.PathLike | None = None) -> QMatrix:
     """Load from the argument, else env SHIKSHA_QMATRIX, else the bundled placeholder."""

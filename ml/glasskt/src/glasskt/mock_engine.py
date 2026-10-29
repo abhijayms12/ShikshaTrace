@@ -65,13 +65,10 @@ class MockGlassKTEngine:
         }
 
     def candidates(self, interaction: dict) -> list[int]:
-        """concept_id, required concepts, then their prerequisites up to 2 levels.
-
-        Order matters only for ties: the asked concept first, then required, then the rest.
-        """
-        seeds = list(dict.fromkeys([interaction["concept_id"], *interaction.get("required_concept_ids", [])]))
-        prereqs = {p for c in seeds for p in self.qmatrix.prereqs_up_to(c, PREREQ_DEPTH)}
-        return seeds + sorted(prereqs - set(seeds))
+        """concept_id, required concepts, then their prerequisites up to 2 levels (ties go in that order)."""
+        return self.qmatrix.candidate_ids(
+            interaction["concept_id"], interaction.get("required_concept_ids", []), PREREQ_DEPTH
+        )
 
 
 def apply_step(mastery: list[float], step: dict) -> None:

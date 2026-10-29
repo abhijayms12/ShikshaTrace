@@ -1,0 +1,39 @@
+{
+ "n_students": 1000,
+ "seed": 42,
+ "n_rows": 54648,
+ "n_wrong": 23601,
+ "accuracy_verified": 0.5205,
+ "unverifiable_fraction": 0.0993,
+ "prereq_bottleneck_fraction": 0.3857,
+ "prereq_bottleneck_fraction_by_group": {
+  "low": 0.2289,
+  "high": 0.6089
+ },
+ "prereq_offset": -0.1,
+ "qmatrix_placeholder": true,
+ "config": {
+  "prereq_offset": -0.1,
+  "mastery_gate": 0.7,
+  "p_curriculum": 0.7,
+  "p_extra_prereq": 0.3,
+  "floor": 0.1,
+  "span": 0.8,
+  "slope": 6.0,
+  "lr_correct": 0.08,
+  "lr_wrong": 0.04,
+  "forget": 0.995,
+  "p_difficulty_hidden": 0.2,
+  "p_unverifiable": 0.1,
+  "len_min": 30,
+  "len_max": 80,
+  "beta_low": [
+   2.0,
+   5.0
+  ],
+  "beta_high": [
+   5.0,
+   2.0
+  ]
+ }
+}
