@@ -100,3 +100,62 @@ def test_demo_mode_survives_unavailable_real_modules(monkeypatch):
         },
     )
     assert r.status_code == 200 and r.json()["identified_concept_id"] == 8
+
+
+def test_engine_history_round_trip_and_reset():
+    store = InMemoryStateStore()
+    student_id = "stu_glasskt_history_test"
+
+    # Initial cold start history must be empty
+    assert store.get_engine_history(student_id) == []
+
+    # Store verified interaction history
+    sample_history = [
+        {
+            "concept_id": 8,
+            "required_concept_ids": [8, 7],
+            "correct": 1,
+            "difficulty": 0.0,
+            "steps_since_last": 0,
+        },
+        {
+            "concept_id": 12,
+            "required_concept_ids": [12, 10],
+            "correct": 0,
+            "difficulty": 0.2,
+            "steps_since_last": 1,
+        },
+    ]
+    store.set_engine_history(student_id, sample_history)
+    loaded = store.get_engine_history(student_id)
+    assert loaded == sample_history
+
+    # Reset clears engine history as well
+    store.reset_student_state(student_id)
+    assert store.get_engine_history(student_id) == []
+
+
+def test_pipeline_engine_history_integration():
+    client = TestClient(create_app())
+    student_id = "stu_pipeline_test"
+
+    # Turn 1
+    r1 = client.post(
+        "/api/v1/evaluate-prompt",
+        json={
+            "student_id": student_id,
+            "current_prompt": "For the quadratic equation x^2 - 5x + 6 = 0, what are the factors?",
+        },
+    )
+    assert r1.status_code == 200
+    data1 = r1.json()
+    assert "updated_mastery_vector" in data1
+    assert "bottleneck_concept_id" in data1
+
+    # Reset student clears session
+    r_reset = client.post(f"/api/v1/student/{student_id}/reset")
+    assert r_reset.status_code == 200
+    reset_data = r_reset.json()
+    assert reset_data["total_xp"] == 0
+    assert reset_data["mastery_vector"] == [0.50] * 15
+

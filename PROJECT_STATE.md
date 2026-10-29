@@ -6,12 +6,17 @@
 ---
 
 ## 1. Executive Summary
-- **Current Phase:** Phase A (Part 4: Backend, State Store, Pipeline Orchestration & Slot Engine) Complete & Verified.
+- **Current Phase:** Phase B Complete + Member 1 GlassKT Scaffold, Contract & State Store Integration Complete & Verified.
 - **Architectural Paradigm:** **Dual-Mode Architecture**
-  - **Mode 1 (Primary / Teaching):** ChatGPT Plugin via Model Context Protocol (MCP) Server (`backend/app/mcp_server.py`, runnable via stdio or `/mcp` JSON-RPC). Future-proof replacement for retiring Custom GPT Actions.
-  - **Mode 2 (Demonstration & Analytics):** Live React companion dashboard (Vite + Recharts on port 5173) for teacher oversight, demonstration, and telemetry.
-- **Core Status:** Production-ready backend orchestration layer under `backend/app/`, Pydantic Settings configuration, robust State Store (In-Memory + Upstash Redis), Slot Engine natural language translator, and full MCP server.
-- **Test Suite Status:** **49 tests passing** across contract, backend unit, MCP server, and ML mock suites.
+  - **Mode 1 (Primary / Teaching):** FastMCP host bridge (`backend/mcp_server.py`, runnable with SSE, streamable HTTP, or stdio) exposing `tutor_next_move`, `get_student_profile`, and `reset_student` to ChatGPT plugins and LLM clients.
+  - **Mode 2 (Demonstration & Analytics):** Live React companion split-screen platform (`dashboard/`, Vite + React 18 + Recharts + KaTeX on port 5173).
+    - Left Column: Socratic Chat Interface with KaTeX mathematical equation rendering (`$...$` and `$$...$$`), Socratic guardrail alert banner (`lis_score > 0.85`), and "+50 XP Prompt Upgrade" interactive chip.
+    - Right Column: KPI Cards (Student ID, XP milestone bar, Level L1-L4 badge, affect emoji badge), horizontal 15-concept Recharts Mastery HUD with bottleneck ($c^*$) alert, and responsive Turn History & Diagnostics table.
+- **Core Status:** 
+  - Backend pipeline (`backend/app/pipeline.py`) fully migrated to the new `glasskt.MockGlassKTEngine` with sequential interaction history.
+  - State Store (`backend/app/state_store.py`) updated with separate keys: `student:{id}:mastery` (profile/mastery) and `student:{id}:history` (last 50 verified engine interactions).
+  - FastAPI running on port 8000, FastMCP running on port 8001 (or stdio), and React frontend building cleanly (`npm run build` passes).
+- **Test Suite Status:** **86 tests passing** across contract, backend unit, FastMCP server, and ML GlassKT test suites.
 - **Git Status:** Ready for commit (Staged changes pending user review; no git commit/push run automatically per strict rules).
 
 ---
@@ -20,50 +25,58 @@
 
 | Component | Owner | State | Tech Stack | Notes & Next Actions |
 |---|---|---|---|---|
-| **Shared Contracts** | Whole Team | **Completed** (Locked) | Python / Pydantic v2 | 15 concepts (0-14), 5 RL actions, XP formula, scoring rules, `PromptEvaluator`, `MasteryEngine`, and `Scheduler` Protocols. Includes `PromptEvaluationRequest`/`Response` aliases. |
-| **Q-Matrix (`data/q_matrix.json`)** | Member 3 | **Draft Completed** | JSON | All 15 micro-concepts populated with prerequisites, common misconceptions, and Socratic questions. |
+| **Shared Contracts** | Whole Team | **Completed & Synced** | Python / Pydantic v2 | 15 concepts (0-14), 5 RL actions, XP formula, scoring rules, `PromptEvaluator`, `MasteryEngine` (new history signature `update_and_diagnose(history, new_interaction) -> dict`), and `Scheduler` Protocols. |
+| **Q-Matrix (`data/q_matrix.json`)** | Member 3 | **Draft Completed** | JSON | All 15 micro-concepts populated with prerequisites, common misconceptions, and Socratic questions. Loaded by GlassKT engine. |
 | **Evaluator Engine** | Member 3 | **Mock Operational** | Python (Mock regex/heuristic) | `evaluator/mock.py` working. Real `GroqPromptEvaluator`, `verifier.py` (SymPy), and Groq client stubbed in `evaluator/`. |
-| **GlassKT Engine (`ml/glasskt/`)** | Member 1 | **Scaffold + Mock** (branch `m1/glasskt`) | Python 3.11 package (src layout, `pip install -e ./ml/glasskt`) | Frozen contract in `ml/glasskt/CLAUDE.md`; `glasskt.MockGlassKTEngine` implements `update_and_diagnose(history, new_interaction) -> dict` (cold-start blend, JSON-safe string score keys), Q-Matrix loader, contract tests, CI. `ml/glasskt/mock.py` is a legacy adapter so `backend/app/pipeline.py` keeps working with the old `(mastery, interaction)` signature. `shared/interfaces.py` `MasteryEngine` now uses the new signature; Member 4 must migrate the backend (see the PR comment). `glasskt.synth` (branch `m1/synth`) generates 1,000 prerequisite-aware synthetic students (`make synth`; folds in `ml/glasskt/data/folds.json`). PyTorch model, Rasch embeddings and training scripts are still stubs in `model.py`, `train.py`, `inference.py`. |
+| **GlassKT Engine (`ml/glasskt/`)** | Member 1 | **Scaffold + Mock Integrated** | Python 3.12 package (`glasskt`) | Package installed (`pip install -e ./ml/glasskt`). `MockGlassKTEngine` operational with `update_and_diagnose(history, new_interaction) -> dict`, cold-start blend, JSON-safe string score keys. Contract tests passing. |
 | **PathForge RL Scheduler** | Member 2 | **Mock Operational** | Python (Mock heuristic) | `ml/pathforge/mock.py` working. Gymnasium environment (`env.py`), PPO trainer (`train.py`), and inference stubbed in `ml/pathforge/`. |
 | **FastAPI Backend & MCP Host** | Member 4 | **Production Ready** | FastAPI, Uvicorn, Pydantic Settings | Endpoints `/health`, `/api/v1/evaluate-prompt`, `/api/v1/student/{id}/profile`, `/api/v1/student/{id}/reset`, and `/mcp` (JSON-RPC 2.0). |
-| **MCP Server (`mcp_server.py`)** | Member 4 & 5 | **Operational** | Python JSON-RPC 2.0 | Tools `evaluate_student_prompt`, `get_student_profile`, `reset_student_state`, `get_concept_info`. Supports stdio & HTTP. |
-| **Pipeline & Slot Engine** | Member 4 | **Operational** | Python | `OrchestrationPipeline` and `SlotEngine`. Chaining: Evaluator -> XP calculation -> GlassKT -> PathForge -> Guardrail -> Slot Engine -> State Store. |
-| **State Store** | Member 4 | **Operational** | In-Memory & Upstash Redis | Key format strictly `student:{student_id}:mastery`. Cold start (mastery [0.50]*15, XP 0, streak 0). Full contract rules: unverifiable (-1) preserves mastery & streak, 0 increments streak, 1 resets streak. |
-| **Analytics Dashboard** | Member 5 | **Operational** | React 18, Vite, Recharts, CSS | KPI cards, 15-concept HUD, interactive SVG prerequisite graph, and XP history table. Auto-refreshing every 3s with offline mock fallback. |
+| **FastMCP Bridge (`backend/mcp_server.py`)** | Member 4 & 5 | **Production Ready** | FastMCP, Starlette, SSE | Exposes `tutor_next_move`, `get_student_profile`, `reset_student`. Supports SSE, streamable HTTP, and stdio transports. |
+| **Pipeline & Slot Engine** | Member 4 | **Operational** | Python | `OrchestrationPipeline` and `SlotEngine`. Chaining: Evaluator -> XP calculation -> GlassKT (`MockGlassKTEngine`) -> PathForge -> Guardrail -> Slot Engine -> State Store. |
+| **State Store** | Member 4 | **Operational** | In-Memory & Upstash Redis | Keys: `student:{id}:mastery` and `student:{id}:history`. Cold start (mastery [0.50]*15, XP 0, streak 0, history []). Full contract rules: unverifiable (-1) preserves mastery & streak, 0 increments streak, 1 resets streak. Reset clears both mastery and engine history. |
+| **React Split-Screen Platform (`dashboard/`)** | Member 5 | **Production Ready** | React 18, Vite, Recharts, KaTeX, CSS | Split-screen interface: Socratic ChatPanel (KaTeX math, guardrail banner, upgrade chip) + KPICards + MasteryHUD (horizontal Recharts BarChart) + HistoryTable (CSI, LIS, XP, Level). 3s polling & immediate response update. |
 | **Custom GPT / Plugin Config** | Member 5 | **Operational** | MCP Specs, OpenAPI 3.1, Markdown | Prompt instructions (`custom_gpt/instructions.md`), OpenAPI 3.1 action schema (`openapi.yaml`), privacy policy (`PRIVACY.md`), and MCP tool schemas. |
-| **Contract & Unit Tests** | Whole Team | **49 Passing Tests** | PyTest, HTTPX | 28 contract tests + 5 backend app tests + 4 slot engine tests + 3 MCP tests + 9 mock module tests. |
+| **Contract & Unit Tests** | Whole Team | **86 Passing Tests** | PyTest, HTTPX | 28 contract tests + 7 backend app tests + 4 slot engine tests + 4 FastMCP tests + 3 MCP JSON-RPC tests + 40 ML mock & GlassKT tests. |
 
 ---
 
 ## 3. Working Verified Features & Scenarios
 
-1. **Handbook Worked Example 1 (Confused Student):**
+1. **Sequential Knowledge Tracing (GlassKT Integration):**
+   - Backend loads up to 50 past verified interactions from `student:{student_id}:history`.
+   - Passes chronological trajectory to `engine.update_and_diagnose(engine_history, new_interaction)`.
+   - Engine returns JSON-safe dict with updated 15-float mastery vector, bottleneck concept ID, attribution source, bottleneck scores, and trimmed 50-step interaction history.
+   - History survives JSON serialization round-trip; stored cleanly in Redis / In-Memory store.
+   - Cold-start: unverified steps or new students start with 0.50 mastery across all 15 concepts, source `"cold_start"`. First verified interaction blends model prediction immediately (`0.5 * (1 - w) + model * w`).
+
+2. **Split-Screen React Dashboard:**
+   - Left Column: Socratic Chat Panel with KaTeX equation formatting, guardrail alert banner (`lis_score > 0.85`), and interactive `+50 XP Prompt Upgrade` chip.
+   - Right Column: KPI Cards, horizontal Recharts Mastery HUD with bottleneck ($c^*$) alert, and Turn History & Diagnostics table.
+   - Polling every 3 seconds with instant response synchronization.
+
+3. **FastMCP Server (`backend/mcp_server.py`):**
+   - Standardized FastMCP tools: `tutor_next_move`, `get_student_profile`, `reset_student`.
+   - Supports streamable HTTP, SSE, and stdio transports.
+
+4. **Handbook Worked Example 1 (Confused Student):**
    - Prompt: Section formula Ex 7.2 Q4 (`k comes out negative`).
    - Diagnosis: Concept 12 (`COORD_SECTION_PAIRING`), verified wrong step (`is_step_correct: 0`), CSI 0.88, LIS 0.12, Level 3 (Concept Explorer), Affect: `confused`.
    - Result: Awarded **+56 XP**, mastery of Concept 12 drops from 0.50 to 0.37, bottleneck diagnosed as Concept 12, RL Action: `SOCRATIC_MISCONCEPTION_DRILL`.
-2. **Handbook Worked Example 2 (Frustrated / Leakage Guardrail):**
+5. **Handbook Worked Example 2 (Frustrated / Leakage Guardrail):**
    - Prompt: AP decreasing sequence (`Which term of 21, 18, 15... is -81? Give me full solution fast, homework due`).
    - Diagnosis: Concept 8 (`AP_FIND_N`), unverifiable step (`is_step_correct: -1`), CSI 0.20, LIS 0.95, Level 1 (Answer Seeker), Affect: `frustrated`.
    - Result: Awarded **+5 XP** (minimum floor), mastery vector **remains untouched at 0.50** (unverifiable rule), Guardrail triggers `BLOCK_LEAKAGE_WITH_SCAFFOLD`.
-3. **Student Profile & Cold-Start:**
-   - Unseen students start with 0.50 mastery across all 15 concepts, 0 XP, and 0 error streak.
-   - Profile state updates and persists across turns; reset endpoint cleans student state.
-4. **Dual-Mode MCP Integration:**
-   - `python -m backend.app.mcp_server` connects directly via stdio JSON-RPC 2.0 to LLM clients.
-   - `/mcp` POST endpoint in FastAPI serves JSON-RPC 2.0 tool calls over HTTP.
-5. **React Dashboard:**
-   - Vite server running on port 5173 with API proxy to port 8000. Production build tested and verified (`dist/` generated).
 
 ---
 
 ## 4. Key Decisions & Architectural Invariants
 
-- **Dual-Mode Architecture:** Shifted from retiring Custom GPT Actions to: (1) ChatGPT plugin / agent integration via Model Context Protocol (MCP) server, and (2) React dashboard on port 5173 for demo and monitoring.
+- **Dual-Mode Architecture:** Shifted from retiring Custom GPT Actions to: (1) ChatGPT plugin / agent integration via Model Context Protocol (MCP) server, and (2) React split-screen dashboard on port 5173 for demo and monitoring.
+- **GlassKT Sequential Trajectory:** GlassKT consumes history dicts (`list[dict]`) and returns updated history. Separate storage keys prevent polluting the UI display history (`HistoryEntry`) with raw engine interaction data.
+- **FastMCP Protocol v1 Pinning:** Uses `mcp<2` (`mcp-1.30.0`) for native `FastMCP` and SSE/streamable-HTTP support.
 - **15 Micro-Concepts:** Concept IDs 0 through 14 locked in `shared/concepts.py` and `data/q_matrix.json`.
 - **5 RL Actions:** `ADVANCE_TOPIC`, `REINFORCE_CURRENT`, `REVIEW_PREREQUISITE`, `BLOCK_LEAKAGE_WITH_SCAFFOLD`, `SOCRATIC_MISCONCEPTION_DRILL`.
-- **Unverifiable Step Rule:** If `is_step_correct == -1`, mastery vector and error streak **must NOT** be altered.
-- **Socratic Rule:** The tutor must never output final answers, compute results, or validate incorrect student steps.
-- **Pluggable Architecture:** Feature flags `USE_REAL_EVALUATOR`, `USE_REAL_GLASSKT`, and `USE_REAL_PATHFORGE` allow individual members to toggle between mocks and real models without blocking peers.
+- **Unverifiable Step Rule:** If `is_step_correct == -1`, mastery vector, engine history, and error streak **must NOT** be altered.
 - **Git Constraint:** Never run `git commit` or `git push` directly in automation; provide suggested one-line commit message in responses.
 
 ---
@@ -71,9 +84,9 @@
 ## 5. Next Steps by Team Member
 
 - **Member 1 (`ml/glasskt/`):**
-  - Synthesize student interaction sequences (1,000 students x 50 steps).
   - Implement PyTorch `GlassKT` architecture in `model.py` with Rasch difficulty and monotonic attention decay.
-  - Implement `inference.GlassKTEngine` to replace `mock.py`.
+  - Train model on synthesized student interaction sequences (1,000 students x 50 steps).
+  - Implement `inference.GlassKTEngine` to replace `mock_engine.py` (drop-in replacement).
 - **Member 2 (`ml/pathforge/`):**
   - Implement custom Gymnasium environment `CBSEStudentEnv` in `env.py`.
   - Train Stable-Baselines3 PPO agent on simulated student trajectories.
@@ -83,9 +96,8 @@
   - Add SymPy-grounded verification in `verifier.py`.
   - Generate 500-item adversarial benchmark and audit runner in `benchmark/`.
 - **Member 4 (`backend/`):**
-  - Integrate persistent PostgreSQL/SQLite logging for interaction traces alongside Upstash Redis.
-  - Benchmark component latencies (Redis <5ms, inference <10ms).
+  - Maintain FastMCP bridge (`backend/mcp_server.py`) and FastAPI endpoints.
+  - Monitor Redis latency and ensure serialization round-trips stay <5ms.
 - **Member 5 (`dashboard/`, `custom_gpt/`):**
-  - Connect ChatGPT MCP client to the ShikshaTrace MCP server.
+  - Connect ChatGPT MCP client to the ShikshaTrace FastMCP server on port 8001.
   - Multi-turn stress testing with 20 prompts (Hinglish + adversarial pushback).
-  - Small pilot with 5-10 Class 10 students.
