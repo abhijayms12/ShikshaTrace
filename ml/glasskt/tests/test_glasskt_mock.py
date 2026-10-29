@@ -1,9 +1,11 @@
+"""Legacy MockMasteryEngine adapter. Duck-typed inputs so this needs no pydantic."""
+from types import SimpleNamespace
+
 from ml.glasskt.mock import MockMasteryEngine
-from shared.schemas import Interaction
 
 
 def _i(concept, step, required=None):
-    return Interaction(concept_id=concept, required_concept_ids=required or [concept], is_step_correct=step)
+    return SimpleNamespace(concept_id=concept, required_concept_ids=required or [concept], is_step_correct=step)
 
 
 def test_wrong_step_lowers_and_correct_raises():

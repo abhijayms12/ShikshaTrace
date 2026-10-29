@@ -8,15 +8,27 @@
 - Hyperparameter sensitivity (one setting at a time) and explainability faithfulness numbers.
 
 ## Interface to implement
-`shared.interfaces.MasteryEngine`:
+The contract is `ml/glasskt/CLAUDE.md` (frozen; it wins over this file). `shared.interfaces.MasteryEngine` mirrors it:
 ```python
-update_and_diagnose(mastery: list[float], interaction: Interaction) -> tuple[list[float], int]
+GlassKTEngine(weights_path=None, q_matrix_path=None, device="cpu").update_and_diagnose(history, new_interaction) -> dict
 ```
-- `Interaction`: `concept_id`, `required_concept_ids`, `is_step_correct` (1/0/-1), `estimated_difficulty` (-1..1, 0 if unknown).
-- `-1` must leave mastery unchanged. Bottleneck search = concept + prerequisites up to 2 levels (from `data/q_matrix.json`).
+- `new_interaction`: `concept_id`, `required_concept_ids`, `correct` (1/0/-1), `difficulty` (-1..1, 0 if unknown), `steps_since_last` (optional).
+- `steps_since_last` is derived from `history` when absent: steps since that `concept_id` last appeared (1 = previous step), 0 if never seen.
+- Returns `mastery_vector` (15 floats, 4 dp), `bottleneck_concept_id`, `bottleneck_source` (`attribution` | `lowest_mastery` | `cold_start`),
+  `bottleneck_scores` and `history` (last 50 verified interactions).
+- `bottleneck_scores` keys are strings, e.g. `{"3": 0.41}`. The whole output must survive `json.loads(json.dumps(out)) == out`.
+- Cold start: no verified answers gives mastery all 0.50, source `cold_start`, bottleneck = `concept_id`. Otherwise
+  `mastery = 0.5 * (1 - w) + model * w` with `w = min(1, n_verified / 5)`, so the first verified answer counts immediately.
+- `correct == -1` returns the same output as computing on the unchanged history (same mastery, same history, bottleneck = lowest-mastery candidate).
+- `correct == 0`: bottleneck by gradient attribution over the required concepts plus prerequisites up to 2 levels. `correct == 1`: lowest-mastery candidate.
+- Q-Matrix path: constructor argument, else env `SHIKSHA_QMATRIX`, else the bundled placeholder. Prerequisites come from the Q-Matrix.
+- Member 4 stores the returned history at Redis key `student:{id}:history` and the mastery at `student:{id}:mastery`.
+- Inference under 10 ms on CPU (P95) with a history of 50. Core deps: torch and numpy only.
 
 ## Mock to replace
-`ml/glasskt/mock.py` (`MockMasteryEngine`). Real class goes in `inference.py`; set `USE_REAL_GLASSKT=true` to test it in the backend.
+`glasskt.MockGlassKTEngine` (`ml/glasskt/src/glasskt/mock_engine.py`) has the exact final API; the contract tests in `ml/glasskt/tests/test_contract.py`
+must pass for any engine class. Real class goes in `inference.py`; set `USE_REAL_GLASSKT=true` to test it in the backend.
+`ml/glasskt/mock.py` (`MockMasteryEngine`) is a legacy adapter with the old `(mastery, interaction)` signature, kept until Member 4 migrates the backend.
 
 ## Dependencies
 - Needs Member 3's Q-Matrix (already drafted in `data/q_matrix.json`).
