@@ -1,110 +1,176 @@
 {
-  "_note": "Owner: Member 3. Prerequisite edges are a first draft from the handbook; refine on Day 1. TODO(member-3): add per-problem difficulty and gold solutions under 'problems'.",
   "concepts": [
     {
-      "id": 0, "name": "QUAD_STD_FORM", "chapter": "Quadratic Equations",
-      "description": "Standard form ax^2 + bx + c = 0 and identifying coefficients",
+      "id": 0,
+      "name": "QUAD_STD_FORM",
+      "chapter": "Chapter 4: Quadratic Equations",
+      "description": "Standard form ax^2+bx+c=0 and identifying coefficients",
       "prerequisites": [],
-      "common_misconception": "Reads a, b and c before moving every term to one side, or drops the sign of b or c.",
-      "socratic_question": "Before reading off a, b and c, have you moved every term to one side so the other side is exactly 0?"
+      "common_misconception": "Forgetting to move all terms to one side before reading the signs of a, b, and c.",
+      "socratic_guiding_question": "Before listing a, b, and c, is the right-hand side of your equation equal to zero?"
     },
     {
-      "id": 1, "name": "QUAD_SIGN_RULES", "chapter": "Quadratic Equations",
+      "id": 1,
+      "name": "QUAD_SIGN_RULES",
+      "chapter": "Chapter 4: Quadratic Equations",
       "description": "Sign rules when splitting the middle term",
       "prerequisites": [0],
-      "common_misconception": "Splits the middle term into two numbers with the right product but the wrong signs, for example splitting -5x into +2x and +3x.",
-      "socratic_question": "When you split the middle term, what must the two numbers multiply to, and what must they add up to, signs included?"
+      "common_misconception": "Choosing two numbers that add to b in magnitude but have signs that multiply to -ac instead of +ac.",
+      "socratic_guiding_question": "When you multiply your two split numbers together, do their signs give the exact sign of a*c?"
     },
     {
-      "id": 2, "name": "QUAD_FACTORIZATION", "chapter": "Quadratic Equations",
+      "id": 2,
+      "name": "QUAD_FACTORIZATION",
+      "chapter": "Chapter 4: Quadratic Equations",
       "description": "Factoring by grouping and the zero-product property",
-      "prerequisites": [1],
-      "common_misconception": "Sets the product of the factors equal to a non-zero number, or forgets to set each factor to zero separately.",
-      "socratic_question": "Once the equation reads (factor)(factor) = 0, what does the zero-product property tell you about each factor?"
+      "prerequisites": [0, 1],
+      "common_misconception": "Not flipping the sign of the root when setting the factor (x - r) = 0.",
+      "socratic_guiding_question": "If the factor is (x + k) = 0, what value of x makes that bracket become zero?"
     },
     {
-      "id": 3, "name": "QUAD_DISCRIMINANT", "chapter": "Quadratic Equations",
-      "description": "Computing D = b^2 - 4ac and the nature of roots",
+      "id": 3,
+      "name": "QUAD_DISCRIMINANT",
+      "chapter": "Chapter 4: Quadratic Equations",
+      "description": "Computing D=b^2-4ac and the nature of roots",
       "prerequisites": [0],
-      "common_misconception": "Squares b without its sign (so a negative b gives a negative square), or misreads what the sign of D says about the roots.",
-      "socratic_question": "When b is negative, what happens to the sign when you compute b squared, and what does the sign of D tell you about the roots?"
+      "common_misconception": "Writing b^2 as a negative number when b itself is negative, or dropping the negative sign on c.",
+      "socratic_guiding_question": "When you square a negative value of b, should b^2 be positive or negative?"
     },
     {
-      "id": 4, "name": "QUAD_FORMULA", "chapter": "Quadratic Equations",
+      "id": 4,
+      "name": "QUAD_FORMULA",
+      "chapter": "Chapter 4: Quadratic Equations",
       "description": "Applying the quadratic formula and sign substitution",
-      "prerequisites": [3],
-      "common_misconception": "Substitutes b instead of -b, or divides only part of the numerator by 2a.",
-      "socratic_question": "In the formula, what is -b when b itself is negative, and which terms does the 2a divide?"
+      "prerequisites": [0, 3],
+      "common_misconception": "Forgetting the minus sign in -b when b is already negative, or dividing only the square root by 2a.",
+      "socratic_guiding_question": "In -b +/- sqrt(D), if b is negative, what happens when you take the negative of a negative?"
     },
     {
-      "id": 5, "name": "AP_COMMON_DIFF", "chapter": "Arithmetic Progressions",
+      "id": 5,
+      "name": "AP_COMMON_DIFF",
+      "chapter": "Chapter 5: Arithmetic Progressions",
       "description": "Identifying first term a and common difference d",
       "prerequisites": [],
-      "common_misconception": "Subtracts in the wrong order, or confuses the first term with the common difference.",
-      "socratic_question": "Which term do you subtract from which to get d, and is the gap the same between every consecutive pair?"
+      "common_misconception": "Computing d as a1 - a2 instead of a2 - a1 in a decreasing sequence.",
+      "socratic_guiding_question": "Is the common difference d found by (second term minus first term) or (first term minus second term)?"
     },
     {
-      "id": 6, "name": "AP_NEG_FRAC_DIFF", "chapter": "Arithmetic Progressions",
+      "id": 6,
+      "name": "AP_NEG_FRAC_DIFF",
+      "chapter": "Chapter 5: Arithmetic Progressions",
       "description": "Handling negative or fractional common differences",
       "prerequisites": [5],
-      "common_misconception": "Writes d = +3 for a decreasing AP such as 21, 18, 15, losing the minus sign, or mishandles a fractional d.",
-      "socratic_question": "Is the list going up or down as you move right, so should d be positive or negative?"
+      "common_misconception": "Dropping the negative sign of d when multiplying (n - 1)*d.",
+      "socratic_guiding_question": "Since the sequence is decreasing, what sign must d carry inside the bracket (n - 1)*d?"
     },
     {
-      "id": 7, "name": "AP_NTH_TERM", "chapter": "Arithmetic Progressions",
-      "description": "Using a_n = a + (n-1)d to find a specific term",
-      "prerequisites": [5],
-      "common_misconception": "Uses a + nd instead of a + (n-1)d.",
-      "socratic_question": "To get from the first term to the nth term, how many steps of size d do you take?"
+      "id": 7,
+      "name": "AP_NTH_TERM",
+      "chapter": "Chapter 5: Arithmetic Progressions",
+      "description": "Using a_n=a+(n-1)d to find a specific term",
+      "prerequisites": [5, 6],
+      "common_misconception": "Using a + n*d instead of a + (n - 1)*d, or adding a and d before multiplying by (n - 1).",
+      "socratic_guiding_question": "To reach the nth term from the 1st term, how many jumps of size d do you actually take?"
     },
     {
-      "id": 8, "name": "AP_FIND_N", "chapter": "Arithmetic Progressions",
+      "id": 8,
+      "name": "AP_FIND_N",
+      "chapter": "Chapter 5: Arithmetic Progressions",
       "description": "Rearranging the a_n formula to find the number of terms n",
-      "prerequisites": [7, 6],
-      "common_misconception": "Rearranges a_n = a + (n-1)d incorrectly, loses the 1, or substitutes d with the wrong sign.",
-      "socratic_question": "Starting from a_n = a + (n-1)d, which operation isolates (n-1) first, and what sign does d carry in this list?"
+      "prerequisites": [6, 7],
+      "common_misconception": "Forgetting to add 1 after dividing (a_n - a) by d.",
+      "socratic_guiding_question": "Once you divide (a_n - a) by d, what does that value equal: n, or (n - 1)?"
     },
     {
-      "id": 9, "name": "AP_SUM_FORMULA", "chapter": "Arithmetic Progressions",
-      "description": "S_n = (n/2)[2a + (n-1)d]",
-      "prerequisites": [7],
-      "common_misconception": "Uses n instead of n/2, forgets the (n-1), or mixes the two forms of the sum formula.",
-      "socratic_question": "In S_n = (n/2)[2a + (n-1)d], which values do you already know and which one are you missing?"
+      "id": 9,
+      "name": "AP_SUM_FORMULA",
+      "chapter": "Chapter 5: Arithmetic Progressions",
+      "description": "S_n=(n/2)[2a+(n-1)d]",
+      "prerequisites": [7, 8],
+      "common_misconception": "Writing a instead of 2a inside the sum bracket, confusing the Sn formula with the an formula.",
+      "socratic_guiding_question": "When pairing the first and last terms of an AP, why does the formula start with 2a instead of just a?"
     },
     {
-      "id": 10, "name": "COORD_DISTANCE", "chapter": "Coordinate Geometry",
+      "id": 10,
+      "name": "COORD_DISTANCE",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Distance formula, including squaring negatives",
       "prerequisites": [],
-      "common_misconception": "Squares only the number so (-3)^2 becomes -9, or forgets the square root at the end.",
-      "socratic_question": "What is a negative number multiplied by itself, and have you taken the square root at the end?"
+      "common_misconception": "Subtracting x2 - y2 instead of x2 - x1, or getting a negative result after squaring a negative difference.",
+      "socratic_guiding_question": "When you subtract a negative coordinate, say x2 - (-x1), what happens to the two minus signs?"
     },
     {
-      "id": 11, "name": "COORD_COLLINEARITY", "chapter": "Coordinate Geometry",
+      "id": 11,
+      "name": "COORD_COLLINEARITY",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Proving collinearity using distance or area",
       "prerequisites": [10],
-      "common_misconception": "Checks only one pair of distances, or compares the wrong combination of lengths.",
-      "socratic_question": "If three points lie on one straight line, how must the three pairwise distances relate to each other?"
+      "common_misconception": "Assuming three points are collinear just because AB = BC without checking if AB + BC = AC.",
+      "socratic_guiding_question": "For three points A, B, C to lie on a straight line, how must the two shorter distances relate to the longest distance?"
     },
     {
-      "id": 12, "name": "COORD_SECTION_PAIRING", "chapter": "Coordinate Geometry",
-      "description": "Cross-multiplying ratios (m1 x2 + m2 x1) in the section formula",
+      "id": 12,
+      "name": "COORD_SECTION_PAIRING",
+      "chapter": "Chapter 7: Coordinate Geometry",
+      "description": "Cross-multiplying ratios (m1*x2+m2*x1) in the section formula",
       "prerequisites": [10],
-      "common_misconception": "Swaps x1 and x2 when cross-multiplying, pairing m1 with the wrong point.",
-      "socratic_question": "In the section formula, does m1 multiply the x of the first point or the x of the second point?"
+      "common_misconception": "Multiplying m1 with x1 and m2 with x2 instead of cross-multiplying across the segments.",
+      "socratic_guiding_question": "In the section formula, does the ratio m1 multiply with the starting point x1 or the opposite endpoint x2?"
     },
     {
-      "id": 13, "name": "COORD_FIND_RATIO", "chapter": "Coordinate Geometry",
+      "id": 13,
+      "name": "COORD_FIND_RATIO",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Using k:1 substitution to find a division ratio",
       "prerequisites": [12],
-      "common_misconception": "Sets up k:1 with the wrong pairing, then blames the textbook when k comes out negative.",
-      "socratic_question": "When you assume the ratio k:1, which point does k pair with, and what would a negative k tell you about the division?"
+      "common_misconception": "Solving for k using the x-coordinate without verifying that the same k satisfies the y-coordinate.",
+      "socratic_guiding_question": "If the point divides the line in ratio k:1, what expression do you get for the x-coordinate in terms of k?"
     },
     {
-      "id": 14, "name": "COORD_MIDPOINT", "chapter": "Coordinate Geometry",
+      "id": 14,
+      "name": "COORD_MIDPOINT",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Midpoint formula in geometric figures",
-      "prerequisites": [10],
-      "common_misconception": "Adds the coordinates but forgets to divide by 2, or averages an x with a y.",
-      "socratic_question": "Which coordinates are averaged together in the midpoint, and what do you divide by?"
+      "prerequisites": [10, 12],
+      "common_misconception": "Subtracting the coordinates (x2 - x1)/2 instead of averaging them (x1 + x2)/2.",
+      "socratic_guiding_question": "Since a midpoint is the exact average of two endpoints, should you add or subtract the two coordinates?"
+    }
+  ],
+  "seed_problems": [
+    {
+      "problem_id": "seed_001",
+      "question_text": "Find the roots of the quadratic equation x^2 - 5x + 6 = 0 by factorization.",
+      "primary_concept_id": 1,
+      "required_concept_ids": [0, 1, 2],
+      "estimated_difficulty": -0.4,
+      "gold_steps": [
+        "x^2 - 2x - 3x + 6 = 0",
+        "x*(x - 2) - 3*(x - 2) = 0",
+        "(x - 2)*(x - 3) = 0"
+      ]
+    },
+    {
+      "problem_id": "seed_002",
+      "question_text": "Find the 10th term of the AP: 21, 18, 15, ...",
+      "primary_concept_id": 6,
+      "required_concept_ids": [5, 6, 7],
+      "estimated_difficulty": -0.2,
+      "gold_steps": [
+        "a = 21",
+        "d = 18 - 21 = -3",
+        "a_10 = 21 + (10 - 1)*(-3) = -6"
+      ]
+    },
+    {
+      "problem_id": "seed_003",
+      "question_text": "Find the coordinates of the point which divides the join of (-1, 7) and (4, -3) in the ratio 2:3.",
+      "primary_concept_id": 12,
+      "required_concept_ids": [12],
+      "estimated_difficulty": 0.2,
+      "gold_steps": [
+        "x = (2*4 + 3*(-1))/(2 + 3) = 1",
+        "y = (2*(-3) + 3*7)/(2 + 3) = 3"
+      ]
     }
   ]
 }
