@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install test synth train train-free recovery train-w200 diag sweep calibration bench
+.PHONY: install test synth train train-free recovery train-w200 diag sweep calibration recency bench
 
 install:
 	$(PYTHON) -m pip install -e ".[train,eval]" pytest
@@ -44,6 +44,11 @@ sweep:
 # Mastery RMSE by evidence level against a student-mean predictor -> results/mastery_calibration_fold0.md.
 calibration:
 	$(PYTHON) eval/calibration.py
+
+# Recency diagnostics (needs `make synth train sweep`): trains the recency head at L=50 and L=200 and a
+# baseline on forgetting-free L=200 data into results/tmp, then writes results/recency_diag.md.
+recency:
+	$(PYTHON) eval/recency_diag.py
 
 # GlassKTEngine latency, 1,000 calls with a 50-step history -> results/engine_latency.json.
 # Exits 1 if either path has P95 >= 10 ms.
