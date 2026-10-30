@@ -54,9 +54,15 @@ class GlassKTEngine:
         weights_path: str | os.PathLike | None = None,
         q_matrix_path: str | os.PathLike | None = None,
         device: str = "cpu",
+        window: int = HISTORY_LIMIT,
     ):
+        """`window` is how many verified steps the engine keeps and reads (the contract's 50). Only
+        diagnostics change it, to test a model trained on longer windows; the default is the contract."""
+        if not isinstance(window, int) or window < 1:
+            raise ValueError(f"window must be a positive int, got {window!r}")
         torch.set_num_threads(1)
         self.device = device
+        self.window = window
         self.weights_path = Path(weights_path) if weights_path is not None else DEFAULT_WEIGHTS
         config_path = self.weights_path.with_name("config.json")
         for path in (self.weights_path, config_path):
@@ -90,7 +96,7 @@ class GlassKTEngine:
         verified, new = fill_steps_since_last([h for h in history if h.get("correct") in (0, 1)], new_interaction)
         if new["correct"] in (0, 1):
             verified.append(new)
-        return self._diagnose(verified[-HISTORY_LIMIT:], new)
+        return self._diagnose(verified[-self.window:], new)
 
     def _diagnose(self, history: list[dict], interaction: dict) -> dict:
         """The one place output is computed (a correct == -1 call comes here with the old history).

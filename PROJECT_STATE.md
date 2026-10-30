@@ -91,7 +91,7 @@
 
 - **Member 1 (`ml/glasskt/`):**
   - Done on branches: model and training, `GlassKTEngine`, `SimStudent`, real Q-Matrix and margin attribution.
-  - Next: train on real (ASSISTments) sequences, improve prerequisite identification (it is below a random candidate on synthetic data), and retrain (`make synth train recovery`) whenever `data/q_matrix.json` changes.
+  - Next: train on real (ASSISTments) sequences, improve prerequisite identification (it is below a random candidate on synthetic data; `ml/glasskt/results/attribution_diag_fold0.md` shows the cause is weak within-student, per-concept resolution, not the rule or the 50-step window), and retrain (`make synth train recovery`) whenever `data/q_matrix.json` changes.
 - **Member 2 (`ml/pathforge/`):**
   - Implement custom Gymnasium environment `CBSEStudentEnv` in `env.py`.
   - Train Stable-Baselines3 PPO agent on simulated student trajectories.
