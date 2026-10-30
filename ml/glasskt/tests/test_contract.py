@@ -176,6 +176,26 @@ def test_wrong_answer_bottleneck_is_a_candidate(engine):
     assert result["bottleneck_concept_id"] in candidates(step(8, 0, [8]))
 
 
+def test_scores_cover_every_candidate_exactly(engine):
+    """bottleneck_scores has one entry per candidate: concept_id, required concepts, prerequisites to depth 2."""
+    history = []
+    for s in random_steps(80, seed=17):
+        result = engine.update_and_diagnose(history, s)
+        history = result["history"]
+        assert {int(k) for k in result["bottleneck_scores"]} == candidates(s)
+
+
+def test_wrong_answer_bottleneck_is_the_asked_concept_or_a_weaker_candidate(engine):
+    """Whatever the attribution rule, it never blames a candidate that is stronger than the asked concept."""
+    history = []
+    for s in random_steps(120, seed=29):
+        result = engine.update_and_diagnose(history, s)
+        history = result["history"]
+        if s["correct"] == 0 and result["bottleneck_source"] == "attribution":
+            m, b = result["mastery_vector"], result["bottleneck_concept_id"]
+            assert b == s["concept_id"] or m[b] <= m[s["concept_id"]]
+
+
 def test_bottleneck_always_in_candidates(engine):
     rng_steps = random_steps(200, seed=7)
     history = []

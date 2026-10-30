@@ -20,7 +20,7 @@ GlassKTEngine(weights_path=None, q_matrix_path=None, device="cpu").update_and_di
 - Cold start: no verified answers gives mastery all 0.50, source `cold_start`, bottleneck = `concept_id`. Otherwise
   `mastery = 0.5 * (1 - w) + model * w` with `w = min(1, n_verified / 5)`, so the first verified answer counts immediately.
 - `correct == -1` returns the same output as computing on the unchanged history (same mastery, same history, bottleneck = lowest-mastery candidate).
-- `correct == 0`: bottleneck by gradient attribution over the required concepts plus prerequisites up to 2 levels. `correct == 1`: lowest-mastery candidate.
+- `correct == 0`: bottleneck by the margin rule over the asked concept, the required concepts and prerequisites up to 2 levels (the weakest prerequisite candidate if it is weaker than the asked concept by more than `delta`, else the asked concept; `delta` in `artifacts/config.json`). `correct == 1`: lowest-mastery candidate.
 - Q-Matrix path: constructor argument, else env `SHIKSHA_QMATRIX`, else the repo-root `data/q_matrix.json` (Member 3's file, the single source of truth; the placeholder is only a test fixture). Prerequisites come from the Q-Matrix.
 - Member 4 stores the returned history at Redis key `student:{id}:history` and the mastery at `student:{id}:mastery`.
 - Inference under 10 ms on CPU (P95) with a history of 50. Core deps: torch and numpy only.
@@ -38,6 +38,6 @@ The legacy `MockMasteryEngine` adapter is deleted; the backend uses the history 
 - [ ] **Days 1-2:** share the mock (done); write the model architecture (Rasch embedding, decay attention, 64 to 15 sigmoid).
 - [ ] **Days 3-4:** prepare ASSISTments sequences and the synthetic 1,000-student trace; difficulty zeroed in ~20% of rows.
 - [ ] **Day 5:** first trained GlassKT and `GlassKTEngine` to Members 2 and 4.
-- [ ] **Days 5-6:** train baselines on Colab; bottleneck attribution via gradients.
+- [ ] **Days 5-6:** train baselines on Colab; bottleneck attribution (done: margin rule, the closed form of the softmin gradient; `eval/bottleneck_recovery.py` measures it).
 - [ ] **Days 7-10:** final weights land with Member 4; contract tests pass with `USE_REAL_GLASSKT=true`.
 - [ ] **Days 11-14:** comparison tables and graphs; faithfulness study; freeze.
