@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install test synth train train-free recovery train-w200 diag bench
+.PHONY: install test synth train train-free recovery train-w200 diag sweep calibration bench
 
 install:
 	$(PYTHON) -m pip install -e ".[train,eval]" pytest
@@ -35,6 +35,15 @@ train-w200:
 
 diag: train-w200
 	$(PYTHON) eval/attribution_diag.py
+
+# Sample-complexity sweep over sequence length {50, 100, 200, 400} (1,000 students each, about 10 minutes):
+# data and weights in results/tmp/sweep (not committed), results/sample_complexity_fold0.{csv,md}, figures/.
+sweep:
+	$(PYTHON) eval/sample_complexity.py
+
+# Mastery RMSE by evidence level against a student-mean predictor -> results/mastery_calibration_fold0.md.
+calibration:
+	$(PYTHON) eval/calibration.py
 
 # GlassKTEngine latency, 1,000 calls with a 50-step history -> results/engine_latency.json.
 # Exits 1 if either path has P95 >= 10 ms.

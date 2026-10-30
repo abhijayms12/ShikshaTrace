@@ -55,6 +55,29 @@ Pass the stored history back in on the next call. The whole output survives
 `json.loads(json.dumps(out)) == out`; `bottleneck_scores` keys are strings for
 that reason.
 
+New additive field `out["concept_evidence"]`: 15 ints, the verified attempts per concept in
+`out["history"]` (each required concept of a step is one attempt). It is derived from the history, so
+there is nothing new to store; pass it through to the API response if the dashboard needs it. The
+backend and the `shared/` schemas ignore unknown keys today, and `shared/interfaces.py` still lists the
+old keys in its docstring (a doc-only gap for the team to update; the contract is `CLAUDE.md`).
+
+## Members 4 and 5: showing mastery honestly
+
+A concept with fewer than 2 verified attempts is barely observed: its mastery number is close to a guess.
+**The dashboard (Member 5) should grey out every concept with `concept_evidence[c] < 2`** (or show it as
+"not enough data yet") and not rank or highlight it. Member 4: expose `concept_evidence` next to
+`mastery_vector` in the student profile response so the dashboard can do this. On synthetic data the
+model's mastery for a concept is worse than a student-level average at 0, 1 and 2 attempts, and at 3 or
+more it only wins on the three heavily practised chapter-opening concepts (0, 5, 10), not elsewhere
+(see `results/mastery_calibration_fold0.md`). Per-concept numbers are weak evidence at any level.
+
+The bottleneck on a wrong answer is the asked concept unless a prerequisite has at least
+`min_attempts` attempts and is weaker by more than `delta` (settings in `artifacts/config.json`,
+`attribution`). With the shipped settings prerequisite blame is rare (about 6% of the wrong answers
+that truly have a prerequisite cause), and about 65% of the time it does point at a real prerequisite
+cause, but it names the exact one only about 2% of the time on synthetic data; read a non-asked
+bottleneck as a hint.
+
 Rules that matter for storage:
 
 - No verified answers yet (`n_verified == 0`): mastery is all 0.50, source is

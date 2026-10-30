@@ -19,7 +19,7 @@ make train-free # ablation with the free prediction head
 - Integration notes and an example call are in [HANDOFF.md](HANDOFF.md).
 - `tests/test_contract.py` is the contract every engine class must pass.
 - `GlassKTEngine` (`src/glasskt/inference.py`) is the trained engine; the backend imports it as
-  `ml.glasskt.inference.GlassKTEngine`. `make bench` measures its latency (`eval/benchmark.py`); `make diag` runs the attribution diagnostics (`eval/attribution_diag.py`).
+  `ml.glasskt.inference.GlassKTEngine`. `make bench` measures its latency (`eval/benchmark.py`); `make diag` runs the attribution diagnostics (`eval/attribution_diag.py`), `make sweep` the sample-complexity sweep (`eval/sample_complexity.py`) and `make calibration` the mastery calibration by evidence (`eval/calibration.py`).
 - `glasskt.synth.SimStudent` is a steppable simulated student for RL environments (see HANDOFF.md).
 - The Q-Matrix is Member 3's repo-root `data/q_matrix.json` (override with `SHIKSHA_QMATRIX`).
   The old placeholder is only a test fixture.

@@ -12,7 +12,7 @@ import torch
 
 import glasskt.inference as inference
 from glasskt import GlassKTEngine
-from glasskt.inference import ALLOW_MISMATCH_ENV, DEFAULT_WEIGHTS, QMatrixMismatchError, margin_attribution
+from glasskt.inference import ALLOW_MISMATCH_ENV, DEFAULT_WEIGHTS, QMatrixMismatchError, gated_attribution, margin_attribution
 from glasskt.model import GlassKT
 from glasskt.qmatrix import DEFAULT_QMATRIX_PATH, qmatrix_sha256
 
@@ -98,7 +98,26 @@ def test_margin_rule_cases():
     assert best == 0 and scores == {1: 0.0, 0: pytest.approx(0.5)}  # score = m_asked - m_c
 
 
-def test_wrong_answer_uses_the_margin_rule(engine):
+def test_gated_rule_cases():
+    m = [0.5] * 15
+    m[5], m[6], m[7], m[8] = 0.30, 0.20, 0.45, 0.60
+    cands = [8, 7, 5, 6]
+    ev = [0] * 15
+    ev[5], ev[6], ev[7], ev[8] = 3, 1, 2, 4
+    gate = lambda delta, k, enabled=True: gated_attribution(m, 8, cands, ev, delta, k, enabled)[0]  # noqa: E731
+    assert gate(0.0, 0) == 6                     # no gate: the weakest prerequisite, like the margin rule
+    assert gate(0.0, 2) == 5                     # 6 has only 1 attempt, so the next weakest with enough evidence
+    assert gate(0.0, 4) == 8                     # nothing has 4 attempts: the asked concept
+    assert gate(0.25, 2) == 5                    # 5 is 0.30 below the asked concept, above delta 0.25
+    assert gate(0.30, 2) == 8                    # equal to delta: not strictly weaker
+    assert gate(0.0, 0, enabled=False) == 8      # switched off: always the asked concept
+    assert gated_attribution(m, 8, cands, ev, 0.0, 0)[0] == margin_attribution(m, 8, cands, 0.0)[0]
+    assert gated_attribution(m, 8, cands, ev, 0.0, 2)[1] == {8: 0.0, 7: pytest.approx(0.15), 5: pytest.approx(0.30), 6: pytest.approx(0.40)}
+    ev[5] = 0
+    assert gate(0.0, 2) == 7                     # 5 lost its evidence; 7 is weaker than the asked 0.60 and has 2 attempts
+
+
+def test_wrong_answer_uses_the_gated_rule(engine):
     req = [8, 7]
     out = session(engine, [step(5, 0), step(6, 0), step(7, 1), step(8, 0, req)])
     m = out["mastery_vector"]
@@ -107,7 +126,20 @@ def test_wrong_answer_uses_the_margin_rule(engine):
     assert sorted(int(k) for k in out["bottleneck_scores"]) == sorted(cand)        # every candidate is scored
     assert out["bottleneck_scores"] == {str(c): round(m[8] - m[c], 4) for c in cand}
     assert out["bottleneck_scores"]["8"] == 0.0
-    assert out["bottleneck_concept_id"] == margin_attribution(m, 8, cand, engine.delta)[0]
+    expected = gated_attribution(m, 8, cand, out["concept_evidence"], engine.delta, engine.min_attempts, engine.prereq_blame_enabled)[0]
+    assert out["bottleneck_concept_id"] == expected
+
+
+def test_prerequisite_needs_evidence_before_it_is_blamed(tmp_path):
+    """With the gate on, a weak prerequisite the student never attempted is not blamed; with it off it is."""
+    history_steps = [step(8, 0, [8]), step(8, 0, [8]), step(8, 1, [8])]               # never touches 5, 6 or 7
+    strict = GlassKTEngine(weights_path=copy_artifacts(tmp_path, attribution={"prereq_blame_enabled": True, "delta": 0.0, "min_attempts": 1}))
+    loose = GlassKTEngine(weights_path=copy_artifacts(tmp_path, attribution={"prereq_blame_enabled": True, "delta": 0.0, "min_attempts": 0}))
+    a = session(strict, history_steps + [step(8, 0, [8])])
+    b = session(loose, history_steps + [step(8, 0, [8])])
+    assert a["concept_evidence"][5] == a["concept_evidence"][6] == a["concept_evidence"][7] == 0
+    assert a["bottleneck_concept_id"] == 8                                             # no evidence on any prerequisite
+    assert a["mastery_vector"] == b["mastery_vector"]                                  # only the attribution differs
 
 
 def test_single_candidate_item_blames_the_asked_concept(engine):
@@ -121,19 +153,24 @@ def test_empty_required_list_means_the_asked_concept(engine):
     assert a["mastery_vector"] == b["mastery_vector"] and a["bottleneck_scores"] == b["bottleneck_scores"]
 
 
-def test_delta_comes_from_config_and_defaults_to_zero(tmp_path, engine):
-    assert engine.delta == json.loads(CONFIG.read_text()).get("attribution", {}).get("delta", 0.0)
-    assert GlassKTEngine(weights_path=copy_artifacts(tmp_path, attribution={"rule": "margin", "delta": 0.25})).delta == 0.25
+def test_attribution_settings_come_from_config_with_defaults(tmp_path, engine):
+    saved = json.loads(CONFIG.read_text())["attribution"]
+    assert (engine.prereq_blame_enabled, engine.delta, engine.min_attempts) == (saved["prereq_blame_enabled"], saved["delta"], saved["min_attempts"])
+    custom = GlassKTEngine(weights_path=copy_artifacts(tmp_path, attribution={"prereq_blame_enabled": False, "delta": 0.25, "min_attempts": 3}))
+    assert (custom.prereq_blame_enabled, custom.delta, custom.min_attempts) == (False, 0.25, 3)
     other = tmp_path / "no_attribution"
     other.mkdir()
     path = copy_artifacts(other)
     cfg = json.loads((other / "config.json").read_text())
     cfg.pop("attribution", None)
     (other / "config.json").write_text(json.dumps(cfg))
-    assert GlassKTEngine(weights_path=path).delta == 0.0
-    huge = GlassKTEngine(weights_path=copy_artifacts(tmp_path, attribution={"delta": 5.0}))
-    out = session(huge, [step(5, 0), step(6, 0), step(7, 1), step(8, 0, [8, 7])])
-    assert out["bottleneck_concept_id"] == 8                # no prerequisite can be 5 weaker than the asked concept
+    bare = GlassKTEngine(weights_path=path)                  # no block at all: enabled, delta 0, min_attempts 2
+    assert (bare.prereq_blame_enabled, bare.delta, bare.min_attempts) == (True, 0.0, 2)
+    steps = [step(5, 0), step(6, 0), step(7, 1), step(8, 0, [8, 7])]
+    off = GlassKTEngine(weights_path=copy_artifacts(tmp_path, attribution={"prereq_blame_enabled": False, "delta": 0.0, "min_attempts": 0}))
+    assert session(off, steps)["bottleneck_concept_id"] == 8                 # switched off: always the asked concept
+    huge = GlassKTEngine(weights_path=copy_artifacts(tmp_path, attribution={"prereq_blame_enabled": True, "delta": 5.0, "min_attempts": 0}))
+    assert session(huge, steps)["bottleneck_concept_id"] == 8                # no prerequisite can be 5 weaker
 
 
 def test_the_gradient_code_path_is_gone():
