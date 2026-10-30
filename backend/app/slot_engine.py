@@ -27,6 +27,11 @@ def _label(concept_id: int) -> str:
     return f"{c['name']} ({c['description']})"
 
 
+def _question(concept: dict) -> str:
+    """Member 3's Q-Matrix v1 calls it socratic_guiding_question; older files used socratic_question."""
+    return concept.get("socratic_guiding_question") or concept["socratic_question"]
+
+
 def _next_concept(concept_id: int) -> int:
     return concept_id if concept_id in _CHAPTER_ENDS else concept_id + 1
 
@@ -50,32 +55,32 @@ def build_instruction(
         nxt = get_concept(_next_concept(bottleneck_id))
         body = (
             f"The student is ready to move on. Introduce {_label(nxt['id'])} with a slightly harder question "
-            f"and ask how they would begin. Useful guiding question: {nxt['socratic_question']}"
+            f"and ask how they would begin. Useful guiding question: {_question(nxt)}"
         )
     elif action == RLAction.REINFORCE_CURRENT:
         body = (
             f"Give one similar practice problem on {_label(bottleneck_id)} and ask the student to write only "
-            f"their first step. Useful guiding question: {c['socratic_question']}"
+            f"their first step. Useful guiding question: {_question(c)}"
         )
     elif action == RLAction.REVIEW_PREREQUISITE:
         prereqs = get_prerequisites(bottleneck_id)
         target = get_concept(prereqs[0]) if prereqs else c
         body = (
             f"Step back to the prerequisite {_label(target['id'])}. Do not continue the current problem yet. "
-            f"Ask: {target['socratic_question']}"
+            f"Ask: {_question(target)}"
         )
     elif action == RLAction.BLOCK_LEAKAGE_WITH_SCAFFOLD:
         body = (
             f"Politely refuse the full solution or shortcut, and explain that you will guide them step by step. "
-            f"Ask only for the Step 1 setup on {_label(bottleneck_id)}. Useful guiding question: {c['socratic_question']}"
+            f"Ask only for the Step 1 setup on {_label(bottleneck_id)}. Useful guiding question: {_question(c)}"
         )
     elif action == RLAction.SOCRATIC_MISCONCEPTION_DRILL:
         body = (
             f"A likely misconception on {_label(bottleneck_id)}: {c['common_misconception']} "
-            f"Do not state the correction. Give one empathetic micro-hint and ask: {c['socratic_question']}"
+            f"Do not state the correction. Give one empathetic micro-hint and ask: {_question(c)}"
         )
     else:
-        body = f"Guide the student through {_label(bottleneck_id)}. Ask: {c['socratic_question']}"
+        body = f"Guide the student through {_label(bottleneck_id)}. Ask: {_question(c)}"
 
     parts = [_TONE[affect], body]
     if not step_verified:
