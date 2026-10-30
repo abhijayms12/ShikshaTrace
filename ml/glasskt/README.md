@@ -21,8 +21,8 @@ make train-free # ablation with the free prediction head
 - `GlassKTEngine` (`src/glasskt/inference.py`) is the trained engine; the backend imports it as
   `ml.glasskt.inference.GlassKTEngine`. `make bench` measures its latency (`eval/benchmark.py`).
 - `glasskt.synth.SimStudent` is a steppable simulated student for RL environments (see HANDOFF.md).
-- The bundled Q-Matrix is a placeholder (`"placeholder": true`). Point
-  `SHIKSHA_QMATRIX` at the real `data/q_matrix.json` to use the team's version.
+- The Q-Matrix is Member 3's repo-root `data/q_matrix.json` (override with `SHIKSHA_QMATRIX`).
+  The old placeholder is only a test fixture.
 - `src/glasskt/synth.py` is the synthetic student generator; see the "Synthetic data" section of CLAUDE.md.
 - `src/glasskt/model.py` and `src/glasskt/train.py` are the structured-head GlassKT model and its
   training; see the "Model and training" section of CLAUDE.md. `inference.py` wraps them as the engine.

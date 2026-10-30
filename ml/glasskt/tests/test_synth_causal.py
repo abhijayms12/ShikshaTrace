@@ -3,6 +3,7 @@
 Placeholder Q-Matrix: 8 <- 7 <- 5,6 ; 9 <- 5,7 ; 2 <- 0,1 ; 1 <- 0 ; 13 <- 12 <- 14.
 """
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,7 +14,8 @@ from glasskt.synth import (
     CHAPTERS, Curriculum, SynthConfig, effective_mastery, generate, prereq_index, required_state,
 )
 
-QM = load_qmatrix()
+# The hand-computed expectations below are for this graph, so pin it (not the repo's real Q-Matrix).
+QM = load_qmatrix(Path(__file__).parent / "fixtures" / "q_matrix_placeholder.json")
 INDEX = prereq_index(QM)
 
 

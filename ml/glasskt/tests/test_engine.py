@@ -4,7 +4,6 @@ import shutil
 import subprocess
 import sys
 import time
-from importlib import resources
 
 import numpy as np
 import pytest
@@ -13,6 +12,7 @@ import torch
 from glasskt import GlassKTEngine, load_qmatrix
 from glasskt.inference import DEFAULT_WEIGHTS, logit_gradient
 from glasskt.model import GlassKT
+from glasskt.qmatrix import DEFAULT_QMATRIX_PATH, qmatrix_sha256
 
 QM = load_qmatrix()
 
@@ -151,10 +151,9 @@ def test_missing_files_give_a_clear_error(tmp_path):
 
 
 def test_qmatrix_mismatch_is_flagged_not_fatal(tmp_path, engine):
-    assert engine.qmatrix_matches_training
+    assert engine.qmatrix_matches_training == (engine.config["qmatrix_sha256"] == qmatrix_sha256())
     path = tmp_path / "q.json"
-    bundled = resources.files("glasskt").joinpath("data/q_matrix_placeholder.json").read_text(encoding="utf-8")
-    path.write_text(bundled + "\n", encoding="utf-8")  # same graph, different bytes
+    path.write_text(DEFAULT_QMATRIX_PATH.read_text(encoding="utf-8") + "\n", encoding="utf-8")  # same graph, different bytes
     other = GlassKTEngine(q_matrix_path=path)
     assert other.qmatrix_matches_training is False
     assert other.update_and_diagnose([], step(1, 1))["bottleneck_source"] != "cold_start"

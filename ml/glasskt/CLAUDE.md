@@ -98,11 +98,30 @@ first if the team disagrees):
   mastery (15 floats, unrounded, before the cold-start blend) after a verified,
   `steps_since_last`-filled history. The contract test uses it to check the blend.
 
-## Q-Matrix path
+## Q-Matrix
 
-Resolution order: the constructor argument, then the env var
-`SHIKSHA_QMATRIX`, then the bundled `data/q_matrix_placeholder.json`
-(shipped inside the package at `src/glasskt/data/`).
+The single source of truth is Member 3's `data/q_matrix.json` at the repo root.
+Resolution order: the constructor argument, then the env var `SHIKSHA_QMATRIX`,
+then the repo-root `data/q_matrix.json`. There is no bundled fallback: a missing
+file is an error. The old placeholder lives only as a test fixture
+(`tests/fixtures/q_matrix_placeholder.json`).
+
+How the file is read:
+
+- The loader requires exactly 15 concepts with ids 0-14, names that match the
+  table above, prerequisite ids that exist, no self-loops and no cycles. Extra
+  fields (`chapter`, `socratic_guiding_question`, `seed_problems`, ...) are ignored.
+- Listed edges are direct dependencies, as Member 3 wrote them. They are not
+  required to be a transitive reduction: an edge that is also implied through
+  another listed prerequisite (v1 has 0->2, 0->4, 5->7, 6->8, 7->9 and 10->14) is
+  kept, and the loader emits a `QMatrixWarning` listing such edges (not an error).
+- Depth is the shortest path along the listed edges, so a listed edge is level 1
+  even when a longer path exists.
+- Candidates are all prerequisites within shortest-path depth 2 of the asked
+  concept and of the required concepts (`QMatrix.candidate_ids`).
+- A model is only valid for the Q-Matrix it was trained on. `artifacts/config.json`
+  records its SHA-256; the engine refuses to load on a different one (see
+  "Engine and simulator").
 
 ## Integration
 
@@ -161,8 +180,8 @@ by group, seed 42) and `results/synth_sanity/` (committed PNGs and
   concept (overall, per group, per chapter) and an `acceptance` block. The
   acceptance bar is every concept at least 3% of rows and an overall share of at
   least 15%. If it fails, report the numbers; do not tune parameters to pass.
-- That share depends on the Q-Matrix (the bundled one is a placeholder). After
-  swapping in the real one, re-run `make synth` and read `summary.json`.
+- That share depends on the Q-Matrix. After any change to `data/q_matrix.json`,
+  re-run `make synth` and read `summary.json`.
 
 ## Model and training
 

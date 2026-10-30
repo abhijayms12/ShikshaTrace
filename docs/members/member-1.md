@@ -21,7 +21,7 @@ GlassKTEngine(weights_path=None, q_matrix_path=None, device="cpu").update_and_di
   `mastery = 0.5 * (1 - w) + model * w` with `w = min(1, n_verified / 5)`, so the first verified answer counts immediately.
 - `correct == -1` returns the same output as computing on the unchanged history (same mastery, same history, bottleneck = lowest-mastery candidate).
 - `correct == 0`: bottleneck by gradient attribution over the required concepts plus prerequisites up to 2 levels. `correct == 1`: lowest-mastery candidate.
-- Q-Matrix path: constructor argument, else env `SHIKSHA_QMATRIX`, else the bundled placeholder. Prerequisites come from the Q-Matrix.
+- Q-Matrix path: constructor argument, else env `SHIKSHA_QMATRIX`, else the repo-root `data/q_matrix.json` (Member 3's file, the single source of truth; the placeholder is only a test fixture). Prerequisites come from the Q-Matrix.
 - Member 4 stores the returned history at Redis key `student:{id}:history` and the mastery at `student:{id}:mastery`.
 - Inference under 10 ms on CPU (P95) with a history of 50. Core deps: torch and numpy only.
 

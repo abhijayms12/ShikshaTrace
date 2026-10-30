@@ -17,8 +17,6 @@ eval = ["matplotlib", "seaborn", "scipy"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.package-data]
-glasskt = ["data/*.json"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore::glasskt.qmatrix.QMatrixWarning"]  # the real Q-Matrix has redundant edges on purpose

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "ml/glasskt/**"
+      - "data/q_matrix.json"
       - ".github/workflows/glasskt-ci.yml"
 
 jobs:

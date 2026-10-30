@@ -127,11 +127,8 @@ Things to know before you train on it:
 ## Q-Matrix
 
 The engine reads the Q-Matrix from the constructor argument, else the env var
-`SHIKSHA_QMATRIX`, else a bundled placeholder. To use the team's real file:
-
-```bash
-export SHIKSHA_QMATRIX=data/q_matrix.json
-```
+`SHIKSHA_QMATRIX`, else Member 3's repo-root `data/q_matrix.json`. The weights are
+tied to the Q-Matrix they were trained on (see CLAUDE.md, "Q-Matrix").
 
 ## Shared protocol change (needs Member 4 review)
 
