@@ -107,3 +107,10 @@
 - **Member 5 (`dashboard/`, `custom_gpt/`):**
   - Connect ChatGPT MCP client to the ShikshaTrace FastMCP server on port 8001.
   - Multi-turn stress testing with 20 prompts (Hinglish + adversarial pushback).
+
+## Member 3 Handoff Update (2026-11-01)
+- Implemented the real evaluator contract in evaluator/ using a cached Groq parser, account-aware text model selection, Pydantic EvaluatorOutput, and SymPy verification.
+- Expanded data/q_matrix.json with 50 benchmark-linked gold problem records; generated the 500-item benchmark offline into data/benchmark/.
+- Implemented benchmark audit with a 5-item live sample by default and deterministic simulation for the rest; use --full-live to opt into a full live run.
+- API credentials are read from GROQ_API_KEY / OPENAI_API_KEY environment variables only and are excluded from the handoff.
+- Note: current audit reliability output is a constructed demonstration statistic, not human-labelled reliability evidence.
