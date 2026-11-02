@@ -91,6 +91,7 @@
 
 - **Member 1 (`ml/glasskt/`):**
   - Done on branches: model and training, `GlassKTEngine`, `SimStudent`, real Q-Matrix and margin attribution.
+  - Attribution work is closed on synthetic data (`ml/glasskt/results/recency_diag.md`): a recency-aware mastery head (`--recency`, default off) does not beat random on exact-prerequisite accuracy, so the current model is frozen; a plain recency heuristic does beat random (0.47 and 0.58) but its edge depends on the simulator's forgetting and needs checking on real data.
   - Next: train on real (ASSISTments) sequences, improve prerequisite identification (it is below a random candidate on synthetic data; `ml/glasskt/results/attribution_diag_fold0.md` shows the cause is weak within-student, per-concept resolution, not the rule or the 50-step window), and retrain (`make synth train recovery`) whenever `data/q_matrix.json` changes.
 - **Member 2 (`ml/pathforge/`):**
   - Implement custom Gymnasium environment `CBSEStudentEnv` in `env.py`.

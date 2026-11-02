@@ -215,6 +215,12 @@ ablation). Needs the `[train]` extra.
   (init 1.0). `q'` is a float tensor so gradients w.r.t. every entry, including
   zeros, are defined (the engine does not use them; the derivation of the margin rule below is
   checked against them in `tests/test_engine.py`).
+- Optional `--recency` (model flag `recency`, default off; the committed weights do not use it):
+  `m_c = sigmoid(W h + a_c * log1p(gap_c) + b_c)` with `a_c`, `b_c` learned per concept (zeros at the
+  start) and `gap_c` the steps since concept `c` was last practised within the sequence or window
+  (0 if practised at this step; capped at 500; never practised = 500). The model computes the gaps
+  from the required-concept multi-hot, so the engine needs no extra input: it loads such weights from
+  `config.json` (`model.recency`) and derives the gaps from the history it is given.
 - Ablation `--head free`: `P = sigmoid(Linear([h_t, e_q']))`. Its mastery output
   gets no training signal, so mastery validity is only reported for the
   structured head.
@@ -284,6 +290,10 @@ ablation). Needs the `[train]` extra.
   the recovery numbers below. They do not change a default: `train` has `--max_len` and `--stride`
   (defaults 50 and 25) and the engine has an optional `window` argument (default 50, the contract),
   both used only to test a model trained and read with 200 steps.
+- Recency diagnostics (`make recency`, `eval/recency_diag.py`, `results/recency_diag.md`): a recency
+  heuristic, a fair student-mean baseline (the student's own smoothed accuracy), a forgetting ablation
+  (`synth --no-forgetting`, default unchanged: latent mastery decays by 0.995 per step when a concept is
+  not practised) and the `--recency` head. Models it trains go to `results/tmp/` and are not committed.
 - Recovery (`results/bottleneck_recovery_fold0.csv`, test fold, wrong answers scored against the
   generator's `true_bottleneck`). About 82% of wrong answers truly blame the asked concept, so
   "always asked" has the best top-1 accuracy but never names a prerequisite. The plain margin rule

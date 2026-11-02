@@ -21,6 +21,7 @@ from torch import nn
 
 NUM_BUCKETS = 8
 HEADS = ("structured", "free")
+RECENCY_CAP = 500  # steps; also the gap of a concept that was never practised
 
 
 def steps_bucket(gap):
@@ -106,15 +107,17 @@ class ModelConfig:
     tau: float = 0.1
     beta_init: float = 1.0
     head: str = "structured"  # "free" is the ablation: Linear(hidden + e_q' -> 1)
+    recency: bool = False     # recency-aware mastery head: m_c = sigmoid(W h + a_c log1p(gap_c) + b_c)
 
 
 class GlassKT(nn.Module):
     def __init__(self, num_concepts: int = 15, hidden: int = 64, heads: int = 4, layers: int = 2, dropout: float = 0.2,
-                 theta_init: float = 0.1, tau: float = 0.1, beta_init: float = 1.0, head: str = "structured"):
+                 theta_init: float = 0.1, tau: float = 0.1, beta_init: float = 1.0, head: str = "structured",
+                 recency: bool = False):
         super().__init__()
         if head not in HEADS:
             raise ValueError(f"head must be one of {HEADS}")
-        self.cfg = ModelConfig(num_concepts, hidden, heads, layers, dropout, theta_init, tau, beta_init, head)
+        self.cfg = ModelConfig(num_concepts, hidden, heads, layers, dropout, theta_init, tau, beta_init, head, recency)
         self.E = nn.Parameter(torch.randn(num_concepts, hidden) * 0.1)   # concept embedding
         self.D = nn.Parameter(torch.randn(num_concepts, hidden) * 0.1)   # concept difficulty direction
         self.response = nn.Embedding(2, hidden)
@@ -124,6 +127,9 @@ class GlassKT(nn.Module):
         self.blocks = nn.ModuleList(Block(hidden, heads, dropout, theta_init) for _ in range(layers))
         self.norm = nn.LayerNorm(hidden)
         self.mastery_head = nn.Linear(hidden, num_concepts)
+        if recency:  # per concept; zeros, so training starts from the plain head
+            self.rec_a = nn.Parameter(torch.zeros(num_concepts))
+            self.rec_b = nn.Parameter(torch.zeros(num_concepts))
         self.beta = nn.Parameter(torch.tensor(float(beta_init)))
         self.free_head = nn.Linear(2 * hidden, 1) if head == "free" else None
 
@@ -140,12 +146,48 @@ class GlassKT(nn.Module):
             x = block(x)
         return self.norm(x)
 
-    def mastery_from_hidden(self, h: torch.Tensor) -> torch.Tensor:
-        return torch.sigmoid(self.mastery_head(h))
+    def recency_gaps(self, q: torch.Tensor) -> torch.Tensor:
+        """(B, T, C): steps since each concept was last practised, as of the state after step t.
+
+        A concept practised at step t has gap 0; one not practised yet in the sequence has gap RECENCY_CAP;
+        gaps are capped at RECENCY_CAP. `q` is the (B, T, C) required-concept multi-hot of the sequence
+        (padding rows are all zero, so they never count as practice).
+        """
+        t = torch.arange(q.shape[1], device=q.device)[None, :, None].expand_as(q).long()
+        last = torch.cummax(torch.where(q > 0, t, torch.full_like(t, -1)), dim=1).values
+        return torch.where(last >= 0, t - last, torch.full_like(t, RECENCY_CAP)).clamp(max=RECENCY_CAP).to(q.dtype)
+
+    def mastery_from_hidden(self, h: torch.Tensor, gap: torch.Tensor | None = None) -> torch.Tensor:
+        z = self.mastery_head(h)
+        if self.cfg.recency:
+            if gap is None:
+                raise ValueError("the recency head needs the gaps (see recency_gaps)")
+            z = z + self.rec_a * torch.log1p(gap) + self.rec_b
+        return torch.sigmoid(z)
+
+    def state_mastery(self, h: torch.Tensor, history: History) -> torch.Tensor:
+        """(B, T, C) mastery for every position of `history`, from its hidden states `h`."""
+        return self.mastery_from_hidden(h, self.recency_gaps(history.q) if self.cfg.recency else None)
 
     def mastery(self, history: History) -> torch.Tensor:
         """(B, T, C): m_t in (0, 1), the mastery state after step t."""
-        return self.mastery_from_hidden(self.encode(history))
+        return self.state_mastery(self.encode(history), history)
+
+    def mastery_last(self, history: History) -> torch.Tensor:
+        """(B, C): the mastery after the last step of each row (the whole sequence when lengths is None)."""
+        h = self.encode(history)
+        if not self.cfg.recency:
+            return self.mastery_from_hidden(self.last_state(h, history))
+        return self.state_mastery(h, history)[self.last_index(history, h)]
+
+    @staticmethod
+    def last_index(history: History, h: torch.Tensor):
+        last = (history.lengths - 1) if history.lengths is not None else torch.full(
+            (h.shape[0],), h.shape[1] - 1, dtype=torch.long, device=h.device)
+        return torch.arange(h.shape[0], device=h.device), last
+
+    def last_state(self, h: torch.Tensor, history: History) -> torch.Tensor:
+        return h[self.last_index(history, h)]
 
     # ---- next-item prediction ------------------------------------------------------------------
     def softmin(self, m: torch.Tensor, q_next: torch.Tensor) -> torch.Tensor:
@@ -169,16 +211,14 @@ class GlassKT(nn.Module):
     def step_logits(self, history: History, q_next: torch.Tensor, d_next: torch.Tensor) -> torch.Tensor:
         """(B, T) logits: position t predicts q_next[:, t], d_next[:, t] from the state after step t."""
         h = self.encode(history)
-        return self.next_logits(h, self.mastery_from_hidden(h), q_next, d_next)
+        return self.next_logits(h, self.state_mastery(h, history), q_next, d_next)
 
     def predict(self, history: History, q_next: torch.Tensor, d_next: torch.Tensor) -> torch.Tensor:
         """(B,) P(correct) on the next item (q_next (B, C), d_next (B,)), from the state after the last step."""
         h = self.encode(history)
-        last = (history.lengths - 1) if history.lengths is not None else torch.full(
-            (h.shape[0],), h.shape[1] - 1, dtype=torch.long, device=h.device)
-        rows = torch.arange(h.shape[0], device=h.device)
-        h_last = h[rows, last]
-        return torch.sigmoid(self.next_logits(h_last, self.mastery_from_hidden(h_last), q_next, d_next))
+        h_last = self.last_state(h, history)
+        m_last = self.mastery_from_hidden(h_last) if not self.cfg.recency else self.state_mastery(h, history)[self.last_index(history, h)]
+        return torch.sigmoid(self.next_logits(h_last, m_last, q_next, d_next))
 
     # ---- introspection -------------------------------------------------------------------------
     def decay_rates(self) -> torch.Tensor:
