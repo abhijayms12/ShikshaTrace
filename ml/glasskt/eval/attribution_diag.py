@@ -95,6 +95,8 @@ def collect(engine: GlassKTEngine, df: pd.DataFrame, students: set[int]) -> tupl
         n = np.zeros(N_CONCEPTS)
         right = np.zeros(N_CONCEPTS)
         bkt = np.full(N_CONCEPTS, BKT["p_init"])
+        last_idx = np.full(N_CONCEPTS, -1)  # index of the last verified step that required each concept
+        n_verified, n_right = 0, 0
         for r in rows.itertuples(index=False):
             true_after = np.array(parse_list(r.true_mastery))
             if r.correct == -1:
@@ -106,10 +108,13 @@ def collect(engine: GlassKTEngine, df: pd.DataFrame, students: set[int]) -> tupl
             out = engine.update_and_diagnose(history, step)
             history = out["history"]
             in_window = {h["concept_id"] for h in history} | {c for h in history for c in h["required_concept_ids"]}
+            gap_before = np.where(last_idx >= 0, n_verified - last_idx, np.inf)  # 1 = the previous verified step; inf = never
             for c in required:
                 n[c] += 1
                 right[c] += r.correct == 1
                 bkt[c] = bkt_update(bkt[c], r.correct == 1)
+            n_right += r.correct == 1
+            fair_acc = (n_right + 1) / (n_verified + 1 + 2)  # Laplace-smoothed accuracy over every verified step so far, this one included
             steps.append({"student": sid, "pred": np.array(out["mastery_vector"]), "true": true_after,
                           "evidence": out["concept_evidence"]})
             if r.correct == 0:
@@ -127,9 +132,12 @@ def collect(engine: GlassKTEngine, df: pd.DataFrame, students: set[int]) -> tupl
                         "laplace": [laplace_accuracy(right[c], n[c]) for c in range(N_CONCEPTS)],
                         "bkt": bkt.tolist(),
                         "evidence": out["concept_evidence"], "attempts_full": n.tolist(),
+                        "required": list(required), "gap_before": gap_before, "fair_acc": fair_acc,
                         "true_before": prev_true, "true_after": true_after,
                     })
             seen |= {step["concept_id"], *required}
+            last_idx[list(set(required))] = n_verified
+            n_verified += 1
             prev_true = true_after
     return events, steps, counts
 

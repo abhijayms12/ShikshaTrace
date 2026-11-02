@@ -134,8 +134,7 @@ class GlassKTEngine:
                                 {c: 1.0 - mastery[c] for c in candidates}, history)
 
         with torch.no_grad():
-            hidden = self.model.encode(self._tensors(history))
-            raw = self.model.mastery_from_hidden(hidden[:, -1])[0]       # state after the last step
+            raw = self.model.mastery_last(self._tensors(history))[0]     # state after the last step
         w = min(1.0, n_verified / COLD_START_STEPS)
         mastery = [round(COLD_START_MASTERY * (1 - w) + float(m) * w, 4) for m in raw]
 
@@ -153,8 +152,7 @@ class GlassKTEngine:
         `history` is verified interactions with `steps_since_last` filled in, oldest first (1..50 steps).
         """
         with torch.no_grad():
-            hidden = self.model.encode(self._tensors(history))
-            return [float(m) for m in self.model.mastery_from_hidden(hidden[:, -1])[0]]
+            return [float(m) for m in self.model.mastery_last(self._tensors(history))[0]]
 
     def candidates(self, interaction: dict) -> list[int]:
         """concept_id, required concepts, then their prerequisites up to 2 levels (ties go in that order)."""

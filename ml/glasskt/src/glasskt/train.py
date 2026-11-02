@@ -182,7 +182,7 @@ def predict_windows(model: GlassKT, w: Windows, device, batch_size: int = 256, c
         idx = np.arange(lo, min(lo + batch_size, len(w)))
         hist, q_next, d_next, y_next = _batch(w, idx, device)
         h = model.encode(hist)
-        m = model.mastery_from_hidden(h)
+        m = model.state_mastery(h, hist)
         p = torch.sigmoid(model.next_logits(h, m, q_next, d_next))
         length = hist.lengths[:, None]
         new_from = torch.from_numpy(w.new_from[idx]).to(device)[:, None]
@@ -268,7 +268,8 @@ def _upsert(path: Path, rows: list[dict], key: list[str]) -> None:
 def run_fold(csv_path, folds_path, fold: int, head: str = "structured", lr: float = 1e-3, hidden: int = 64,
              dropout: float = 0.2, theta_init: float = 0.1, seed: int = SEED, out="artifacts/glasskt_weights.pt",
              config_path=None, results_dir="results", max_epochs: int = 50, patience: int = 5, batch_size: int = 64,
-             heads: int = 4, layers: int = 2, max_len: int = MAX_LEN, stride: int = STRIDE, log=print) -> dict:
+             heads: int = 4, layers: int = 2, max_len: int = MAX_LEN, stride: int = STRIDE, recency: bool = False,
+             log=print) -> dict:
     folds = json.loads(Path(folds_path).read_text())["folds"]
     if not 0 <= fold < len(folds):
         raise ValueError(f"fold must be in 0..{len(folds) - 1}")
@@ -283,7 +284,7 @@ def run_fold(csv_path, folds_path, fold: int, head: str = "structured", lr: floa
     log(f"fold {fold} head {head} device {device}: "
         + ", ".join(f"{k} {len(v)} windows" for k, v in windows.items()))
 
-    model = GlassKT(N_CONCEPTS, hidden, heads, layers, dropout, theta_init, head=head).to(device)
+    model = GlassKT(N_CONCEPTS, hidden, heads, layers, dropout, theta_init, head=head, recency=recency).to(device)
     t0 = time.time()
     fit_info = fit(model, windows["train"], windows["val"], device, lr, batch_size, max_epochs, patience, seed, log)
     train_seconds = time.time() - t0
@@ -358,9 +359,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--max_len", type=int, default=MAX_LEN, help="window length in verified steps (the default is the contract's 50)")
     ap.add_argument("--stride", type=int, default=STRIDE)
+    ap.add_argument("--recency", action="store_true", help="recency-aware mastery head (default off)")
     a = ap.parse_args(argv)
     run_fold(a.data, a.folds, a.fold, a.head, a.lr, a.hidden, a.dropout, a.theta_init, a.seed, a.out, a.config,
-             a.results, a.epochs, a.patience, a.batch, max_len=a.max_len, stride=a.stride)
+             a.results, a.epochs, a.patience, a.batch, max_len=a.max_len, stride=a.stride, recency=a.recency)
 
 
 if __name__ == "__main__":
