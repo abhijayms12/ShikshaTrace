@@ -17,7 +17,7 @@
   - State Store (`backend/app/state_store.py`) updated with separate keys: `student:{id}:mastery` (profile/mastery) and `student:{id}:history` (last 50 verified engine interactions).
   - Synthetic student generator (`glasskt.synth`, PR #2) merged and operational (`ml/glasskt/src/glasskt/synth.py`, folds in `data/folds.json`).
   - FastAPI running on port 8000, FastMCP running on port 8001 (or stdio), and React frontend building cleanly (`npm run build` passes).
-- **Test Suite Status:** **122 tests passing** across contract, backend unit, FastMCP server, ML GlassKT, and synthetic generator test suites.
+- **Test Suite Status:** **205 tests passing** (with `mcp<2` installed) across contract, backend unit, FastMCP server, ML GlassKT, and synthetic generator test suites.
 - **Git Status:** Fully synchronized (`main` up to date with `origin/main`).
 
 ---
@@ -27,9 +27,9 @@
 | Component | Owner | State | Tech Stack | Notes & Next Actions |
 |---|---|---|---|---|
 | **Shared Contracts** | Whole Team | **Completed & Synced** | Python / Pydantic v2 | 15 concepts (0-14), 5 RL actions, XP formula, scoring rules, `PromptEvaluator`, `MasteryEngine` (new history signature `update_and_diagnose(history, new_interaction) -> dict`), and `Scheduler` Protocols. |
-| **Q-Matrix (`data/q_matrix.json`)** | Member 3 | **Draft Completed** | JSON | All 15 micro-concepts populated with prerequisites, common misconceptions, and Socratic questions. Loaded by GlassKT engine. |
+| **Q-Matrix (`data/q_matrix.json`)** | Member 3 | **v1 Committed** | JSON | All 15 micro-concepts with prerequisites, misconceptions and `socratic_guiding_question` (the slot engine also accepts the old `socratic_question`). Single source of truth for GlassKT: listed edges are direct dependencies (6 are transitively redundant, kept on purpose; the loader warns). |
 | **Evaluator Engine** | Member 3 | **Mock Operational** | Python (Mock regex/heuristic) | `evaluator/mock.py` working. Real `GroqPromptEvaluator`, `verifier.py` (SymPy), and Groq client stubbed in `evaluator/`. |
-| **GlassKT Engine (`ml/glasskt/`)** | Member 1 | **Scaffold + Mock + Synth** (PR #1 & #2 Merged) | Python 3.12 package (`glasskt`) | Package installed (`pip install -e ./ml/glasskt`). `MockGlassKTEngine` operational with `update_and_diagnose(history, new_interaction) -> dict`, cold-start blend, JSON-safe string score keys. `glasskt.synth` generates 1,000 prerequisite-aware synthetic students (`data/folds.json` committed, acceptance tests passing). |
+| **GlassKT Engine (`ml/glasskt/`)** | Member 1 | **Trained engine on the real Q-Matrix** (branch `m1/qmatrix`) | Python package (`glasskt`, `pip install -e ./ml/glasskt`) | `GlassKTEngine` (`ml.glasskt.inference`, `USE_REAL_GLASSKT=true`) implements `update_and_diagnose(history, new_interaction) -> dict` with the cold-start blend and JSON-safe string score keys; `MockGlassKTEngine` stays for tests. Weights retrained on synthetic students generated from Member 3's Q-Matrix (fold 0: AUC 0.671, pooled mastery Spearman 0.702); the engine refuses weights trained on a different Q-Matrix hash unless `GLASSKT_ALLOW_QMATRIX_MISMATCH=1`. Wrong answers use an evidence-gated margin rule (a prerequisite is blamed only with at least `min_attempts` attempts and a mastery gap above `delta`, else the asked concept; settings in `config.json`); prerequisite blame is rare and the exact prerequisite is rarely right on synthetic data, so treat it as a hint. The output also has `concept_evidence` (15 ints, verified attempts per concept) so the dashboard can grey out concepts with fewer than 2. About 0.36 ms per call (`make bench`). `glasskt.synth.SimStudent` is the steppable simulator for Member 2. |
 | **PathForge RL Scheduler** | Member 2 | **Mock Operational** | Python (Mock heuristic) | `ml/pathforge/mock.py` working. Gymnasium environment (`env.py`), PPO trainer (`train.py`), and inference stubbed in `ml/pathforge/`. |
 | **FastAPI Backend & MCP Host** | Member 4 | **Production Ready** | FastAPI, Uvicorn, Pydantic Settings | Endpoints `/health`, `/api/v1/evaluate-prompt`, `/api/v1/student/{id}/profile`, `/api/v1/student/{id}/reset`, and `/mcp` (JSON-RPC 2.0). |
 | **FastMCP Bridge (`backend/mcp_server.py`)** | Member 4 & 5 | **Production Ready** | FastMCP, Starlette, SSE | Exposes `tutor_next_move`, `get_student_profile`, `reset_student`. Supports SSE, streamable HTTP, and stdio transports. |
@@ -37,7 +37,7 @@
 | **State Store** | Member 4 | **Operational** | In-Memory & Upstash Redis | Keys: `student:{id}:mastery` and `student:{id}:history`. Cold start (mastery [0.50]*15, XP 0, streak 0, history []). Full contract rules: unverifiable (-1) preserves mastery & streak, 0 increments streak, 1 resets streak. Reset clears both mastery and engine history. |
 | **React Split-Screen Platform (`dashboard/`)** | Member 5 | **Production Ready** | React 18, Vite, Recharts, KaTeX, CSS | Split-screen interface: Socratic ChatPanel (KaTeX math, guardrail banner, upgrade chip) + KPICards + MasteryHUD (horizontal Recharts BarChart) + HistoryTable (CSI, LIS, XP, Level). 3s polling & immediate response update. |
 | **Custom GPT / Plugin Config** | Member 5 | **Operational** | MCP Specs, OpenAPI 3.1, Markdown | Prompt instructions (`custom_gpt/instructions.md`), OpenAPI 3.1 action schema (`openapi.yaml`), privacy policy (`PRIVACY.md`), and MCP tool schemas. |
-| **Contract & Unit Tests** | Whole Team | **122 Passing Tests** | PyTest, HTTPX | 28 contract tests + 7 backend app tests + 4 slot engine tests + 4 FastMCP tests + 3 MCP JSON-RPC tests + 76 ML mock, GlassKT & synth generator tests. |
+| **Contract & Unit Tests** | Whole Team | **205 Passing Tests** | PyTest, HTTPX | Root `pytest`: contract, backend app, slot engine, FastMCP and MCP JSON-RPC tests, plus 153 in `ml/glasskt` (engine contract, Q-Matrix loader, synth, SimStudent, model, training, eval scripts). |
 
 ---
 
@@ -53,7 +53,7 @@
 2. **Synthetic Student Trajectory Generation (`glasskt.synth`):**
    - Prerequisite-aware synthetic student generator simulating 1,000 students across 15 CBSE concepts with causal ground-truth bottlenecks.
    - Deterministic 5-fold cross-validation split in `ml/glasskt/data/folds.json`.
-   - Acceptance metrics verified: every concept $\ge 3\%$ representation, non-trivial attribution share $\sim 18.6\%$.
+   - Acceptance metrics verified: every concept $\ge 3\%$ representation, non-trivial attribution share $\sim 18.8\%$ (regenerated with Member 3's Q-Matrix).
 
 3. **Split-Screen React Dashboard:**
    - Left Column: Socratic Chat Panel with KaTeX equation formatting, guardrail alert banner (`lis_score > 0.85`), and interactive `+50 XP Prompt Upgrade` chip.
@@ -90,9 +90,9 @@
 ## 5. Next Steps by Team Member
 
 - **Member 1 (`ml/glasskt/`):**
-  - Implement PyTorch `GlassKT` architecture in `model.py` with Rasch difficulty and monotonic attention decay.
-  - Train model on the generated synthetic dataset (`synth_15c.csv` across the 5 folds in `folds.json`).
-  - Implement `inference.GlassKTEngine` to replace `mock_engine.py` (drop-in replacement).
+  - Done on branches: model and training, `GlassKTEngine`, `SimStudent`, real Q-Matrix and margin attribution.
+  - Attribution work is closed on synthetic data (`ml/glasskt/results/recency_diag.md`): a recency-aware mastery head (`--recency`, default off) does not beat random on exact-prerequisite accuracy, so the current model is frozen; a plain recency heuristic does beat random (0.47 and 0.58) but its edge depends on the simulator's forgetting and needs checking on real data.
+  - Next: train on real (ASSISTments) sequences, improve prerequisite identification (it is below a random candidate on synthetic data; `ml/glasskt/results/attribution_diag_fold0.md` shows the cause is weak within-student, per-concept resolution, not the rule or the 50-step window), and retrain (`make synth train recovery`) whenever `data/q_matrix.json` changes.
 - **Member 2 (`ml/pathforge/`):**
   - Implement custom Gymnasium environment `CBSEStudentEnv` in `env.py`.
   - Train Stable-Baselines3 PPO agent on simulated student trajectories.

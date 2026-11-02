@@ -38,7 +38,7 @@ out = engine.update_and_diagnose(history, new_interaction)
 out["mastery_vector"]         # 15 floats in 0..1, 4 dp
 out["bottleneck_concept_id"]  # int, always concept_id, a required concept, or a prerequisite of those
 out["bottleneck_source"]      # "attribution" | "lowest_mastery" | "cold_start"
-out["bottleneck_scores"]      # {"8": 0.523, "7": 0.4759, "5": 0.033, "6": 0.1665} string keys, JSON-safe
+out["bottleneck_scores"]      # {"8": 0.0, "7": -0.0555, "5": -0.0092, "6": -0.0231}: m_asked - m_c, string keys
 out["history"]                # last 50 verified interactions
 ```
 
@@ -54,6 +54,29 @@ After every call, write both values back:
 Pass the stored history back in on the next call. The whole output survives
 `json.loads(json.dumps(out)) == out`; `bottleneck_scores` keys are strings for
 that reason.
+
+New additive field `out["concept_evidence"]`: 15 ints, the verified attempts per concept in
+`out["history"]` (each required concept of a step is one attempt). It is derived from the history, so
+there is nothing new to store; pass it through to the API response if the dashboard needs it. The
+backend and the `shared/` schemas ignore unknown keys today, and `shared/interfaces.py` still lists the
+old keys in its docstring (a doc-only gap for the team to update; the contract is `CLAUDE.md`).
+
+## Members 4 and 5: showing mastery honestly
+
+A concept with fewer than 2 verified attempts is barely observed: its mastery number is close to a guess.
+**The dashboard (Member 5) should grey out every concept with `concept_evidence[c] < 2`** (or show it as
+"not enough data yet") and not rank or highlight it. Member 4: expose `concept_evidence` next to
+`mastery_vector` in the student profile response so the dashboard can do this. On synthetic data the
+model's mastery for a concept is worse than a student-level average at 0, 1 and 2 attempts, and at 3 or
+more it only wins on the three heavily practised chapter-opening concepts (0, 5, 10), not elsewhere
+(see `results/mastery_calibration_fold0.md`). Per-concept numbers are weak evidence at any level.
+
+The bottleneck on a wrong answer is the asked concept unless a prerequisite has at least
+`min_attempts` attempts and is weaker by more than `delta` (settings in `artifacts/config.json`,
+`attribution`). With the shipped settings prerequisite blame is rare (about 6% of the wrong answers
+that truly have a prerequisite cause), and about 65% of the time it does point at a real prerequisite
+cause, but it names the exact one only about 2% of the time on synthetic data; read a non-asked
+bottleneck as a hint.
 
 Rules that matter for storage:
 
@@ -119,19 +142,19 @@ Things to know before you train on it:
 
 - The engine has seen only the simulator's students (fold 0 of 1,000 synthetic students), so
   results hold inside the simulation, as the handbook's limitation says.
-- For single-concept items the attribution score of the asked concept is always 0 (see "Known
-  limit" in CLAUDE.md), so `bottleneck_concept_id` can name a prerequisite even when the asked
-  concept is the weak one. If your policy depends on it, check how it behaves in your env.
+- On a wrong answer the bottleneck is the asked concept unless a prerequisite candidate is weaker
+  by more than `delta` (the margin rule, CLAUDE.md "Engine and simulator"). Scores are
+  `m_asked - m_c`: above 0 means that candidate is weaker than the asked concept. The rule picks a
+  non-asked bottleneck on a minority of wrong answers, and which prerequisite it names is right only
+  about 28% of the time (a random candidate: about 34%), so treat `bottleneck_concept_id` as a hint
+  and expect most wrong answers to blame the asked concept.
 - Call `engine.update_and_diagnose` once per turn (about 0.4 ms), passing the history back.
 
 ## Q-Matrix
 
 The engine reads the Q-Matrix from the constructor argument, else the env var
-`SHIKSHA_QMATRIX`, else a bundled placeholder. To use the team's real file:
-
-```bash
-export SHIKSHA_QMATRIX=data/q_matrix.json
-```
+`SHIKSHA_QMATRIX`, else Member 3's repo-root `data/q_matrix.json`. The weights are
+tied to the Q-Matrix they were trained on (see CLAUDE.md, "Q-Matrix").
 
 ## Shared protocol change (needs Member 4 review)
 

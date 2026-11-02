@@ -1,0 +1,5 @@
+1. The dominant cause is that the mastery estimate carries almost no per-concept information within a student: within-student Spearman is 0.17 (pooled 0.70, which is mostly between-student level), and the model's RMSE 0.167 is worse than predicting each student's average level (0.145).
+2. It is not the rule: the same margin rule on true mastery scores 1.00 exact-prerequisite and still 0.78 at sigma 0.05, while the model (0.28) sits below even sigma 0.4 (0.44), so its error is a lack of per-concept resolution, not small independent noise.
+3. It is not the window: training and reading with 200 steps changes nothing material (AUC 0.6709 to 0.6717, within-student Spearman 0.175 to 0.173, exact prerequisite 0.282 to 0.283).
+4. It is not a better simple estimator: full-history Laplace (0.17) and BKT (0.20) are worse than GlassKT (0.28), and all three are below a random candidate (0.34) on exact prerequisite.
+5. The evidence is thin: 28% of true-prerequisite events (243 of 877) blame a prerequisite the student has never attempted, and a student has about 48 verified steps over 15 concepts, so per-concept identifiability, not delta or window, is the limit to fix.

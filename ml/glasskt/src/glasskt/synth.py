@@ -478,12 +478,22 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Generate prerequisite-aware synthetic students.")
     ap.add_argument("--n", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=SEED)
-    ap.add_argument("--qmatrix", default=None, help="Q-Matrix JSON (else env SHIKSHA_QMATRIX, else the bundled placeholder)")
+    ap.add_argument("--qmatrix", default=None, help="Q-Matrix JSON (else env SHIKSHA_QMATRIX, else the repo-root data/q_matrix.json)")
     ap.add_argument("--out-dir", default="data", help="where synth_15c.csv and folds.json go")
     ap.add_argument("--sanity-dir", default=None, help="also write sanity PNGs and summary.json here (needs matplotlib)")
+    ap.add_argument("--length", type=int, default=None,
+                    help="fixed number of rows per student (default: 30 to 80, drawn per student). For sample-complexity sweeps")
+    ap.add_argument("--no-forgetting", action="store_true",
+                    help="latent mastery does not decay when a concept is not practised (ablation; default: forget 0.995 per step)")
     args = ap.parse_args(argv)
 
-    result = generate(args.n, args.seed, load_qmatrix(args.qmatrix))
+    changes = {}
+    if args.length:
+        changes.update(len_min=args.length, len_max=args.length)
+    if args.no_forgetting:
+        changes["forget"] = 1.0
+    config = SynthConfig(**changes) if changes else None
+    result = generate(args.n, args.seed, load_qmatrix(args.qmatrix), config)
     out = Path(args.out_dir)
     write_csv(result.rows, out / "synth_15c.csv")
     write_folds(result.groups, args.seed, out / "folds.json")

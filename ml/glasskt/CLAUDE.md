@@ -54,9 +54,17 @@ GlassKTEngine(weights_path=None, q_matrix_path=None, device="cpu")
         "bottleneck_concept_id": int,
         "bottleneck_source": "attribution" | "lowest_mastery" | "cold_start",
         "bottleneck_scores": {str(concept_id): float},   # string keys, JSON-safe
+        "concept_evidence": [15 ints],                   # verified attempts per concept in `history`
         "history": [last 50 verified interactions],
     }
 ```
+
+`concept_evidence[c]` counts the verified steps in the returned `history` that required concept `c`
+(each required concept of a step is one attempt; a step whose required list is empty counts its own
+concept; a repeated id in one step counts once). It is additive: it is derived from `history`, so
+Member 4 does not have to store it. A `correct == -1` call returns the same value as a recompute on
+the unchanged history, and a cold start returns 15 zeros. A consumer should treat a concept with
+evidence below 2 as barely observed (the dashboard greys it out).
 
 The whole output must survive `json.loads(json.dumps(out)) == out`, because
 Member 4 stores it in Redis. That is why `bottleneck_scores` keys are strings
@@ -77,8 +85,9 @@ answer counts immediately.
   bottleneck = lowest-mastery candidate). Implementations must run the same
   internal function for both paths so they cannot diverge. With no verified
   history this is a cold start.
-- `correct == 0`: bottleneck comes from gradient attribution over the required
-  concepts plus their prerequisites up to 2 levels.
+- `correct == 0`: bottleneck comes from the evidence-gated margin rule (see "Engine and
+  simulator") over the candidates: the asked concept, the required concepts and
+  their prerequisites up to 2 levels. The source is "attribution".
 - `correct == 1`: bottleneck is the lowest-mastery candidate.
 
 Clarifications adopted in the mock and the contract test (change them here
@@ -98,11 +107,30 @@ first if the team disagrees):
   mastery (15 floats, unrounded, before the cold-start blend) after a verified,
   `steps_since_last`-filled history. The contract test uses it to check the blend.
 
-## Q-Matrix path
+## Q-Matrix
 
-Resolution order: the constructor argument, then the env var
-`SHIKSHA_QMATRIX`, then the bundled `data/q_matrix_placeholder.json`
-(shipped inside the package at `src/glasskt/data/`).
+The single source of truth is Member 3's `data/q_matrix.json` at the repo root.
+Resolution order: the constructor argument, then the env var `SHIKSHA_QMATRIX`,
+then the repo-root `data/q_matrix.json`. There is no bundled fallback: a missing
+file is an error. The old placeholder lives only as a test fixture
+(`tests/fixtures/q_matrix_placeholder.json`).
+
+How the file is read:
+
+- The loader requires exactly 15 concepts with ids 0-14, names that match the
+  table above, prerequisite ids that exist, no self-loops and no cycles. Extra
+  fields (`chapter`, `socratic_guiding_question`, `seed_problems`, ...) are ignored.
+- Listed edges are direct dependencies, as Member 3 wrote them. They are not
+  required to be a transitive reduction: an edge that is also implied through
+  another listed prerequisite (v1 has 0->2, 0->4, 5->7, 6->8, 7->9 and 10->14) is
+  kept, and the loader emits a `QMatrixWarning` listing such edges (not an error).
+- Depth is the shortest path along the listed edges, so a listed edge is level 1
+  even when a longer path exists.
+- Candidates are all prerequisites within shortest-path depth 2 of the asked
+  concept and of the required concepts (`QMatrix.candidate_ids`).
+- A model is only valid for the Q-Matrix it was trained on. `artifacts/config.json`
+  records its SHA-256; the engine refuses to load on a different one (see
+  "Engine and simulator").
 
 ## Integration
 
@@ -161,8 +189,8 @@ by group, seed 42) and `results/synth_sanity/` (committed PNGs and
   concept (overall, per group, per chapter) and an `acceptance` block. The
   acceptance bar is every concept at least 3% of rows and an overall share of at
   least 15%. If it fails, report the numbers; do not tune parameters to pass.
-- That share depends on the Q-Matrix (the bundled one is a placeholder). After
-  swapping in the real one, re-run `make synth` and read `summary.json`.
+- That share depends on the Q-Matrix. After any change to `data/q_matrix.json`,
+  re-run `make synth` and read `summary.json`.
 
 ## Model and training
 
@@ -185,7 +213,14 @@ ablation). Needs the `[train]` extra.
   `s = -tau * log(sum_c q'_c exp(-m_c / tau) / sum_c q'_c)` with `tau = 0.1`, then
   `P = sigmoid(logit(clamp(s, 1e-4, 1 - 1e-4)) - beta * d')`, `beta` learned
   (init 1.0). `q'` is a float tensor so gradients w.r.t. every entry, including
-  zeros, are defined (this is what gradient attribution uses).
+  zeros, are defined (the engine does not use them; the derivation of the margin rule below is
+  checked against them in `tests/test_engine.py`).
+- Optional `--recency` (model flag `recency`, default off; the committed weights do not use it):
+  `m_c = sigmoid(W h + a_c * log1p(gap_c) + b_c)` with `a_c`, `b_c` learned per concept (zeros at the
+  start) and `gap_c` the steps since concept `c` was last practised within the sequence or window
+  (0 if practised at this step; capped at 500; never practised = 500). The model computes the gaps
+  from the required-concept multi-hot, so the engine needs no extra input: it loads such weights from
+  `config.json` (`model.recency`) and derives the gaps from the history it is given.
 - Ablation `--head free`: `P = sigmoid(Linear([h_t, e_q']))`. Its mastery output
   gets no training signal, so mastery validity is only reported for the
   structured head.
@@ -214,24 +249,64 @@ ablation). Needs the `[train]` extra.
 
 - Weights and `config.json` are loaded once in `__init__` (CPU, eval mode,
   `torch.set_num_threads(1)`). Default weights: `artifacts/glasskt_weights.pt`. Only the
-  structured head is accepted. If the Q-Matrix differs from the training one (SHA-256 in
-  `config.json`), `qmatrix_matches_training` is False and a warning is logged.
+  structured head is accepted. The engine hashes the Q-Matrix it loads and compares it with
+  `qmatrix_sha256` in `config.json`: a different hash raises `QMatrixMismatchError`, unless the env
+  var `GLASSKT_ALLOW_QMATRIX_MISMATCH=1` is set, which logs a warning and runs anyway
+  (`qmatrix_matches_training` is then False). Retrain with `make synth train` after any
+  Q-Matrix change.
 - Each call runs one forward pass over the verified history (at most 50 steps). `mastery_vector`
   is `0.5 * (1 - w) + m * w` with `m` the mastery head after the last verified step.
-- `correct == 0`: `q'` is a float vector over all 15 concepts (required = 1, others 0, an empty
-  required list means `[concept_id]`), `d'` is the interaction's difficulty, and
-  `g = d logit P / d q'` at the model's mastery after the new step. Candidates are scored
-  `(1 - m_c) * |g_c| / max over candidates |g|`, with `m_c` the returned (blended) mastery. The
-  bottleneck is the argmax (ties go to candidate order), source "attribution", and every
-  candidate score is returned. If `max |g|` is 0 (for example one candidate) the score is `1 - m_c`.
+- `correct == 0`, the evidence-gated margin rule. `asked` is `concept_id`; candidates come from
+  `QMatrix.candidate_ids`; `m` is the returned (blended) mastery; `evidence` is `concept_evidence`.
+  A prerequisite candidate `p` (any candidate other than `asked`) is blamed only if
+  `evidence[p] >= min_attempts` AND `m_p < m_asked - delta`. Among the qualifying `p` the lowest
+  `m_p` wins (ties go to candidate order); if none qualifies, or prerequisite blame is disabled,
+  the bottleneck is `asked`. The source stays "attribution".
+  `bottleneck_scores = {str(c): m_asked - m_c}` for every candidate (so `asked` scores 0 and a
+  weaker candidate scores above 0, whether or not the gate lets it be blamed).
+  `config.json` carries `attribution.prereq_blame_enabled`, `attribution.delta` and
+  `attribution.min_attempts` (defaults when absent: enabled, 0.0, 2). They are chosen on the
+  validation fold by `eval/bottleneck_recovery.py` (`make recovery`): grid delta in
+  {0, 0.05, 0.1, 0.15, 0.2, 0.3} x min_attempts in {1, 2, 3}, the setting with the highest
+  prerequisite recall subject to prerequisite precision >= 0.6, and if none qualifies
+  `prereq_blame_enabled` is false (always the asked concept). With `min_attempts = 0` the rule is
+  the plain margin rule derived below.
+- Derivation. Under the softmin head, with required set `R` (`q'_r = 1` on `R`), `D = |R|` and
+  `s = -tau * log(sum_R exp(-m_r / tau) / D)`, the derivative at an entry `c` outside `R`
+  (a zero entry) is `ds/dq'_c = (tau / D) * (1 - exp((s - m_c) / tau))`. It is monotone increasing
+  in `m_c`, negative exactly when `m_c < s`, and its size grows with the gap `s - m_c`. The logit
+  `log(s) - log(1 - s) - beta * d'` is an increasing function of `s`, so `d logit / dq'_c` has the
+  same sign and the same ordering over `c`. At a lone required entry (`R = {a}`) the term is
+  scale-free, `s = m_a` and `d logit / dq'_a = 0`. So ranking the candidates by the gradient
+  magnitude is ranking them by how far they sit below the asked concept, and for a one-concept
+  item the margin rule `m_asked - m_c` is its exact closed form. For several required concepts the
+  rule measures the gap to the asked concept, not to `s`; that is a deliberate simplification.
+  `tests/test_engine.py` checks the sign, ordering and zero-at-lone-entry claims against autograd.
+  The gradient code path is not in the engine.
 - `correct == 1`, `-1` and the cold start follow the behaviour rules above. All use `_diagnose`.
 - Latency: `python eval/benchmark.py` (`make bench`) reports P50/P95/P99 for the forward-only and
   attribution paths on a 50-step history. Target: P95 under 10 ms.
-- Known limit: for a one-concept item the gradient w.r.t. its own `q'` entry is exactly 0, so that
-  concept scores 0 and only prerequisites can win. On fold 0 this attribution matches the
-  generator's `true_bottleneck` on 62.9% of wrong answers, against 77.0% for the lowest-mastery
-  candidate and 82.6% for always blaming the asked concept. Treat the score as a ranking signal,
-  not a diagnosis, until the team decides on another rule.
+- Diagnostics (`make diag`, `eval/attribution_diag.py`, `results/attribution_diag_fold0.md`) explain
+  the recovery numbers below. They do not change a default: `train` has `--max_len` and `--stride`
+  (defaults 50 and 25) and the engine has an optional `window` argument (default 50, the contract),
+  both used only to test a model trained and read with 200 steps.
+- Recency diagnostics (`make recency`, `eval/recency_diag.py`, `results/recency_diag.md`): a recency
+  heuristic, a fair student-mean baseline (the student's own smoothed accuracy), a forgetting ablation
+  (`synth --no-forgetting`, default unchanged: latent mastery decays by 0.995 per step when a concept is
+  not practised) and the `--recency` head. Models it trains go to `results/tmp/` and are not committed.
+- Recovery (`results/bottleneck_recovery_fold0.csv`, test fold, wrong answers scored against the
+  generator's `true_bottleneck`). About 82% of wrong answers truly blame the asked concept, so
+  "always asked" has the best top-1 accuracy but never names a prerequisite. The plain margin rule
+  (delta 0, no gate) finds the exact prerequisite in about 28% of the prerequisite cases, below a
+  random candidate (about 34%). Validation selected delta 0.1 and min_attempts 2 for the gated rule,
+  the only region where prerequisite precision reaches 0.6: on the test fold it blames a prerequisite
+  on about 6% of the true-prerequisite cases, with class-level precision about 0.65 and exact-prerequisite
+  accuracy about 2%. At this model quality, which prerequisite is to blame is not reliably
+  recoverable. Read a non-asked bottleneck as a hint.
+- Why (`results/attribution_diag_fold0.md`, `results/sample_complexity_fold0.md`,
+  `results/mastery_calibration_fold0.md`): the mastery estimate has almost no per-concept resolution
+  within a student, and the sweep over sequence length (`make sweep`) shows how recovery moves with
+  data per concept.
 
 `glasskt.synth.SimStudent(seed, group=None, qmatrix=None)` is a steppable simulated student for RL
 environments: `reset()`, `step(concept_id, required_concept_ids, difficulty) -> 0/1`,

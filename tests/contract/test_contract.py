@@ -41,7 +41,7 @@ def test_q_matrix_matches_concepts():
     assert sorted(q) == list(range(15))
     for cid, name in CONCEPTS:
         assert q[cid]["name"] == name
-        assert q[cid]["common_misconception"] and q[cid]["socratic_question"]
+        assert q[cid]["common_misconception"] and q[cid]["socratic_guiding_question"]
         assert all(0 <= p < 15 and p != cid for p in q[cid]["prerequisites"])
 
 

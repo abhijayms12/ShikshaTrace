@@ -185,3 +185,20 @@ def test_sanity_plots_are_written(result, tmp_path):
     write_sanity(result, tmp_path)
     names = {p.name for p in tmp_path.iterdir()}
     assert names == {"accuracy_vs_effective_mastery.png", "true_bottleneck_hist.png", "mastery_trajectories.png", "summary.json"}
+
+
+def test_length_flag_fixes_the_sequence_length_and_the_default_is_unchanged(tmp_path):
+    from glasskt.synth import main
+
+    main(["--n", "12", "--length", "40", "--out-dir", str(tmp_path / "fixed")])
+    main(["--n", "12", "--out-dir", str(tmp_path / "default")])
+    import pandas as pd
+
+    fixed = pd.read_csv(tmp_path / "fixed" / "synth_15c.csv")
+    default = pd.read_csv(tmp_path / "default" / "synth_15c.csv")
+    assert (fixed.groupby("student_id").size() == 40).all()
+    lengths = default.groupby("student_id").size()
+    assert lengths.min() >= 30 and lengths.max() <= 80 and lengths.nunique() > 1     # 30 to 80, drawn per student
+    assert fixed.shape[0] == 12 * 40
+    # the default dataset is exactly what generate() gives without the flag
+    assert len(default) == len(generate(12, 42, QM).rows)

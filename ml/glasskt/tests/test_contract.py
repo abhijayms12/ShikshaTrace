@@ -57,10 +57,22 @@ def random_steps(n, seed=42):
     return out
 
 
+def recount_evidence(history):
+    """Independent statement of the rule: each required concept of a verified step is one attempt."""
+    counts = [0] * 15
+    for h in history:
+        for c in set(h["required_concept_ids"]):
+            counts[c] += 1
+    return counts
+
+
 def check_shape(result):
     assert set(result) == {
-        "mastery_vector", "bottleneck_concept_id", "bottleneck_source", "bottleneck_scores", "history",
+        "mastery_vector", "bottleneck_concept_id", "bottleneck_source", "bottleneck_scores", "concept_evidence", "history",
     }
+    ev = result["concept_evidence"]
+    assert len(ev) == 15 and all(type(n) is int and n >= 0 for n in ev)
+    assert ev == recount_evidence(result["history"])
     mv = result["mastery_vector"]
     assert len(mv) == 15
     assert all(type(m) is float and 0.0 <= m <= 1.0 and round(m, 4) == m for m in mv)
@@ -174,6 +186,44 @@ def test_wrong_answer_bottleneck_is_a_candidate(engine):
     result = run(engine, [step(5, 0), step(8, 1), step(8, 0, [8])])
     assert result["bottleneck_source"] in {"attribution", "lowest_mastery"}
     assert result["bottleneck_concept_id"] in candidates(step(8, 0, [8]))
+
+
+def test_concept_evidence_counts_verified_attempts(engine):
+    out = run(engine, [step(5, 1), step(6, 0, [6, 5]), step(7, -1, [7]), step(5, 0), step(8, 1, [8, 7, 8])])
+    assert out["concept_evidence"][5] == 3                  # steps 1, 2 (as a required concept) and 4
+    assert out["concept_evidence"][6] == 1
+    assert out["concept_evidence"][7] == 1                  # only the verified step 5 counts; the -1 step does not
+    assert out["concept_evidence"][8] == 1                  # a repeated id in one step is one attempt
+    assert sum(out["concept_evidence"]) == 3 + 1 + 1 + 1
+    assert engine.update_and_diagnose([], step(9, -1, [9]))["concept_evidence"] == [0] * 15   # cold start
+
+
+def test_concept_evidence_follows_the_history_window_and_unverifiable_calls(engine):
+    steps = [step(i % 15, 1, gap=1) for i in range(70)]
+    out = run(engine, steps)
+    assert sum(out["concept_evidence"]) == 50               # only the last 50 verified steps are in the history
+    probe = engine.update_and_diagnose(out["history"], step(3, -1, [3]))
+    assert probe["concept_evidence"] == out["concept_evidence"]   # a -1 call leaves the evidence unchanged
+
+
+def test_scores_cover_every_candidate_exactly(engine):
+    """bottleneck_scores has one entry per candidate: concept_id, required concepts, prerequisites to depth 2."""
+    history = []
+    for s in random_steps(80, seed=17):
+        result = engine.update_and_diagnose(history, s)
+        history = result["history"]
+        assert {int(k) for k in result["bottleneck_scores"]} == candidates(s)
+
+
+def test_wrong_answer_bottleneck_is_the_asked_concept_or_a_weaker_candidate(engine):
+    """Whatever the attribution rule, it never blames a candidate that is stronger than the asked concept."""
+    history = []
+    for s in random_steps(120, seed=29):
+        result = engine.update_and_diagnose(history, s)
+        history = result["history"]
+        if s["correct"] == 0 and result["bottleneck_source"] == "attribution":
+            m, b = result["mastery_vector"], result["bottleneck_concept_id"]
+            assert b == s["concept_id"] or m[b] <= m[s["concept_id"]]
 
 
 def test_bottleneck_always_in_candidates(engine):

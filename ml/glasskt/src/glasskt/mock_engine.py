@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from .constants import COLD_START_MASTERY, COLD_START_STEPS, HISTORY_LIMIT, N_CONCEPTS, PREREQ_DEPTH
-from .interactions import fill_steps_since_last, validate_interaction
+from .interactions import concept_evidence, fill_steps_since_last, validate_interaction
 from .qmatrix import QMatrix, load_qmatrix
 
 _RIGHT_GAIN = 0.1
@@ -61,6 +61,7 @@ class MockGlassKTEngine:
             "bottleneck_concept_id": bottleneck,
             "bottleneck_source": source,
             "bottleneck_scores": {str(c): round(1.0 - mastery[c], 4) for c in candidates},
+            "concept_evidence": concept_evidence(history),
             "history": history,
         }
 

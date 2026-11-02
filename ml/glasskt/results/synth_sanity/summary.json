@@ -2,8 +2,8 @@
  "n_students": 1000,
  "seed": 42,
  "n_rows": 54648,
- "n_wrong": 24948,
- "accuracy_verified": 0.4925,
+ "n_wrong": 24962,
+ "accuracy_verified": 0.4922,
  "unverifiable_fraction": 0.1005,
  "rows_per_concept": {
   "0": {
@@ -27,63 +27,63 @@
    "pct": 5.13
   },
   "5": {
-   "count": 7680,
-   "pct": 14.05
+   "count": 7700,
+   "pct": 14.09
   },
   "6": {
-   "count": 3829,
-   "pct": 7.01
+   "count": 3801,
+   "pct": 6.96
   },
   "7": {
-   "count": 2072,
-   "pct": 3.79
+   "count": 2084,
+   "pct": 3.81
   },
   "8": {
-   "count": 1966,
-   "pct": 3.6
+   "count": 1957,
+   "pct": 3.58
   },
   "9": {
-   "count": 2537,
-   "pct": 4.64
+   "count": 2542,
+   "pct": 4.65
   },
   "10": {
-   "count": 7765,
-   "pct": 14.21
+   "count": 7692,
+   "pct": 14.08
   },
   "11": {
-   "count": 3739,
-   "pct": 6.84
+   "count": 3756,
+   "pct": 6.87
   },
   "12": {
-   "count": 2785,
-   "pct": 5.1
+   "count": 2098,
+   "pct": 3.84
   },
   "13": {
-   "count": 1732,
-   "pct": 3.17
+   "count": 1960,
+   "pct": 3.59
   },
   "14": {
-   "count": 2260,
-   "pct": 4.14
+   "count": 2775,
+   "pct": 5.08
   }
  },
- "prereq_bottleneck_fraction": 0.1864,
+ "prereq_bottleneck_fraction": 0.1884,
  "prereq_bottleneck_fraction_by_group": {
-  "low": 0.1277,
-  "high": 0.2808
+  "low": 0.1293,
+  "high": 0.2827
  },
  "prereq_bottleneck_fraction_by_chapter": {
   "Quadratic (0-4)": 0.171,
-  "Arithmetic progression (5-9)": 0.2196,
-  "Coordinate geometry (10-14)": 0.1686
+  "Arithmetic progression (5-9)": 0.23,
+  "Coordinate geometry (10-14)": 0.1638
  },
  "acceptance": {
-  "min_concept_share_pct": 3.17,
+  "min_concept_share_pct": 3.3,
   "every_concept_at_least_3pct_of_rows": true,
   "prereq_bottleneck_fraction_at_least_15pct": true
  },
  "prereq_offset": 0.0,
- "qmatrix_placeholder": true,
+ "qmatrix_placeholder": false,
  "config": {
   "prereq_offset": 0.0,
   "mastery_gate": 0.7,
