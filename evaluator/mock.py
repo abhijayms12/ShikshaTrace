@@ -1,13 +1,10 @@
-"""Deterministic mock evaluator (Day-1 stand-in for Member 3's Groq evaluator).
-
-Keyword heuristics only. TODO(member-3): replace with prompt_evaluator.GroqPromptEvaluator.
-"""
+"""Deterministic fallback evaluator used unless USE_REAL_EVALUATOR is enabled."""
 import re
 
 from shared.constants import AffectState, compute_level
 from shared.schemas import EvaluatorOutput
 
-# Most specific first. TODO(member-3): the real evaluator uses the LLM, not keywords.
+# Most specific first; this mock remains available for offline/demo mode.
 _CONCEPT_KEYWORDS: list[tuple[int, tuple[str, ...]]] = [
     (12, ("section formula", "divides", "internally", "externally")),
     (13, ("ratio", "k:1")),
