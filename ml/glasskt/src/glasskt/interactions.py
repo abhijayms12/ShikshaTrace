@@ -52,3 +52,13 @@ def validate_interaction(interaction: dict) -> None:
     gap = interaction.get("steps_since_last")
     if gap is not None and (not isinstance(gap, int) or gap < 0):
         raise ValueError(f"steps_since_last must be a non-negative int when given, got {gap!r}")
+
+
+def concept_evidence(history: list[dict]) -> list[int]:
+    """Verified attempts per concept in `history`: every required concept of a step is credited once
+    (an empty required list means the step's own concept). `history` is verified interactions only."""
+    counts = [0] * N_CONCEPTS
+    for step in history:
+        for c in set(step.get("required_concept_ids") or [step["concept_id"]]):
+            counts[c] += 1
+    return counts

@@ -59,6 +59,26 @@ def test_rules():
     assert recovery.evaluate("margin", both, 0.0) == recovery.evaluate("lowest_mastery", both)
 
 
+def test_gated_rule_and_selection():
+    m = [0.5] * 15
+    m[0], m[3], m[4] = 0.2, 0.4, 0.6
+    e = {**event(4, 0, m, [4, 0, 3]), "evidence": [0] * 15}
+    e["evidence"][0], e["evidence"][3] = 1, 5
+    rng = np.random.default_rng(0)
+    assert recovery.predict("gated", e, 0.0, rng, min_attempts=1) == 0       # weakest candidate with enough evidence
+    assert recovery.predict("gated", e, 0.0, rng, min_attempts=2) == 3       # 0 has too little evidence: next weakest
+    assert recovery.predict("gated", e, 0.0, rng, min_attempts=6) == 4       # nothing qualifies: the asked concept
+    assert recovery.predict("gated", e, 0.0, rng, min_attempts=0) == recovery.predict("margin", e, 0.0, rng)
+
+    def row(delta, k, recall, precision):
+        return {"delta": delta, "min_attempts": k, "prereq_recall": recall, "prereq_precision": precision}
+    grid = [row(0.0, 1, 0.5, 0.45), row(0.1, 2, 0.04, 0.68), row(0.1, 3, 0.02, 0.62), row(0.15, 2, 0.04, 0.70)]
+    assert recovery.select_setting(grid) == grid[3]                           # equal recall: the higher precision
+    assert recovery.select_setting([row(0.0, 1, 0.5, 0.59), row(0.1, 1, 0.0, 0.0)]) is None   # nothing reaches 0.6
+    tie = [row(0.2, 2, 0.04, 0.7), row(0.1, 3, 0.04, 0.7), row(0.1, 2, 0.04, 0.7)]
+    assert recovery.select_setting(tie) == tie[2]                             # then the smaller delta, then the smaller min_attempts
+
+
 def test_recovery_end_to_end_on_a_small_dataset(tmp_path):
     result = generate(60, 42)
     write_csv(result.rows, tmp_path / "synth.csv")
@@ -74,17 +94,24 @@ def test_recovery_end_to_end_on_a_small_dataset(tmp_path):
 
     lines = out.read_text().strip().splitlines()[1:]
     rows = [dict(zip(recovery.FIELDS, line.split(","))) for line in lines]
-    assert [r["rule"] for r in rows if r["split"].startswith("test")] == [
-        "margin", "margin_delta0", "always_asked", "lowest_mastery", "random_candidate"]
-    val = [r for r in rows if r["split"].startswith("val")]
-    assert [float(r["delta"]) for r in val] == list(recovery.GRID)
-    assert sum(r["chosen"] == "1" for r in val) == 1
     saved = json.loads((art / "config.json").read_text())["attribution"]
-    assert saved["rule"] == "margin" and saved["delta"] in recovery.GRID
-    assert saved["delta"] == [float(r["delta"]) for r in val if r["chosen"] == "1"][0]
-    # the chosen delta is the best validation score, ties to the smaller delta
-    scores = [float(r["selection_score"]) for r in val]
-    assert saved["delta"] == recovery.GRID[max(range(len(scores)), key=lambda i: (round(scores[i], 4), -i))]
+    test_rules = [r["rule"] for r in rows if r["split"].startswith("test")]
+    assert test_rules[1:] == ["margin_delta0 (previous rule)", "always_asked", "lowest_mastery", "random_candidate"]
+    val = [r for r in rows if r["split"].startswith("val")]
+    assert len(val) == len(recovery.GRID_DELTA) * len(recovery.GRID_MIN_ATTEMPTS) == 18
+    assert {(float(r["delta"]), int(r["min_attempts"])) for r in val} == {(d, k) for d in recovery.GRID_DELTA for k in recovery.GRID_MIN_ATTEMPTS}
+    assert saved["rule"] == "evidence_gated" and saved["min_attempts"] in recovery.GRID_MIN_ATTEMPTS + (2,)
+    chosen = [r for r in val if r["chosen"] == "1"]
+    qualifying = [r for r in val if r["qualifies"] == "1"]
+    if qualifying:                       # the best recall among the settings with precision >= 0.6
+        assert saved["prereq_blame_enabled"] is True and len(chosen) == 1
+        assert (saved["delta"], saved["min_attempts"]) == (float(chosen[0]["delta"]), int(chosen[0]["min_attempts"]))
+        assert float(chosen[0]["prereq_precision"]) >= recovery.PRECISION_FLOOR
+        assert float(chosen[0]["prereq_recall"]) == max(float(r["prereq_recall"]) for r in qualifying)
+        assert test_rules[0] == "gated (chosen)"
+    else:                                # none qualifies: prerequisite blame is switched off
+        assert saved["prereq_blame_enabled"] is False and not chosen
+        assert test_rules[0] == "gated (disabled: always asked)"
 
 
 def test_benchmark_reports_both_paths(tmp_path):

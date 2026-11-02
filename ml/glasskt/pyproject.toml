@@ -13,6 +13,8 @@ dependencies = ["torch", "numpy"]
 [project.optional-dependencies]
 train = ["pandas", "scikit-learn"]
 eval = ["matplotlib", "seaborn", "scipy"]
+# The baselines table (eval/baselines.py). pyBKT 1.4.3 needs numpy 1 and pandas 2, so these are pinned together.
+baselines = ["pykt-toolkit==0.0.38", "pyBKT==1.4.3", "numpy==1.26.4", "pandas==2.2.3", "scikit-learn==1.5.2", "gdown", "matplotlib"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

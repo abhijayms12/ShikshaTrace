@@ -76,18 +76,26 @@
   "train_seconds": 3.1
  },
  "attribution": {
-  "rule": "margin",
-  "delta": 0.0,
-  "grid": [
-   0.0,
-   0.02,
-   0.05,
-   0.08,
-   0.1,
-   0.15,
-   0.2
-  ],
+  "rule": "evidence_gated",
+  "prereq_blame_enabled": true,
+  "delta": 0.1,
+  "min_attempts": 2,
+  "grid": {
+   "delta": [
+    0.0,
+    0.05,
+    0.1,
+    0.15,
+    0.2,
+    0.3
+   ],
+   "min_attempts": [
+    1,
+    2,
+    3
+   ]
+  },
   "selected_on": "validation fold 1",
-  "objective": "mean of asked-class recall and exact-prerequisite accuracy"
+  "criterion": "max prerequisite recall subject to prerequisite precision >= 0.6; none qualifying disables prerequisite blame"
  }
 }

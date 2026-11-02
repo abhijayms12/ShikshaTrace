@@ -2,22 +2,28 @@
 
     python eval/bottleneck_recovery.py [--fold 0] [--out results/bottleneck_recovery_fold0.csv]
 
-Chooses the margin rule's `delta` on the VALIDATION fold over a fixed grid, then reports every rule
-on the TEST fold and saves the chosen delta into artifacts/config.json. Evaluation only: it reads
-`true_bottleneck` from the synthetic CSV, which training never sees.
+Chooses the evidence-gated rule's setting on the VALIDATION fold, reports every rule on the TEST fold
+and saves the choice into artifacts/config.json. Evaluation only: it reads `true_bottleneck` from the
+synthetic CSV, which training never sees.
 
-Events are the wrong answers (`correct == 0`) of the fold's students, each scored with the mastery
-the engine returns for that step (history replayed as in production). The true label is either the
-asked concept ("asked") or another concept ("prereq"). Metrics:
+The rule (see CLAUDE.md): on a wrong answer, blame a prerequisite p only if the student has at least
+`min_attempts` verified attempts on p AND m_p < m_asked - delta; among those take the lowest m_p;
+otherwise blame the asked concept. Grid: delta x min_attempts. Selection: the setting with the highest
+prerequisite recall subject to prerequisite precision >= 0.6 on validation (ties: higher precision, then
+smaller delta, then smaller min_attempts). If no setting qualifies, `prereq_blame_enabled` is false and the
+engine always blames the asked concept.
+
+Events are the wrong answers (`correct == 0`) of the fold's students, each scored with what the engine
+returns for that step (history replayed as in production). The true label is either the asked concept
+("asked") or another concept ("prereq"). Metrics:
 
   top1                 predicted id == true id, over all events
   balanced_acc         mean of recall on the asked class and on the prereq class (class level)
   prereq_recall        of the true-prereq events, the share predicted as a prereq (any id)
   prereq_precision     of the predicted-prereq events, the share whose truth is a prereq (any id)
   exact_prereq_acc     of the true-prereq events, the share where the predicted id is the true id
-  selection_score      mean of the asked-class recall and exact_prereq_acc: balanced accuracy where a
-                       prerequisite only counts when its identity is right. delta maximises this on
-                       validation; ties go to the smaller delta.
+  selection_score      mean of the asked-class recall and exact_prereq_acc (kept for comparison with the
+                       earlier margin-only selection)
 """
 from __future__ import annotations
 
@@ -31,12 +37,14 @@ import pandas as pd
 
 from glasskt import GlassKTEngine
 from glasskt.constants import SEED
-from glasskt.inference import margin_attribution
+from glasskt.inference import DEFAULT_MIN_ATTEMPTS, gated_attribution, margin_attribution
 
-GRID = (0.0, 0.02, 0.05, 0.08, 0.1, 0.15, 0.2)
+GRID_DELTA = (0.0, 0.05, 0.1, 0.15, 0.2, 0.3)
+GRID_MIN_ATTEMPTS = (1, 2, 3)
+PRECISION_FLOOR = 0.6
 N_RANDOM_DRAWS = 200
-FIELDS = ["split", "rule", "delta", "n_events", "top1", "balanced_acc", "prereq_recall", "prereq_precision",
-          "exact_prereq_acc", "selection_score", "chosen"]
+FIELDS = ["split", "rule", "delta", "min_attempts", "n_events", "top1", "balanced_acc", "prereq_recall", "prereq_precision",
+          "exact_prereq_acc", "selection_score", "qualifies", "chosen"]
 
 
 def collect_events(engine: GlassKTEngine, df: pd.DataFrame, students: set[int]) -> list[dict]:
@@ -53,13 +61,15 @@ def collect_events(engine: GlassKTEngine, df: pd.DataFrame, students: set[int]) 
             out = engine.update_and_diagnose(history, step)
             history = out["history"]
             if r.correct == 0:
-                events.append({"asked": step["concept_id"], "truth": int(r.true_bottleneck),
-                               "candidates": engine.candidates(step), "mastery": out["mastery_vector"]})
+                events.append({"asked": step["concept_id"], "truth": int(r.true_bottleneck), "candidates": engine.candidates(step),
+                               "mastery": out["mastery_vector"], "evidence": out["concept_evidence"]})
     return events
 
 
-def predict(rule: str, event: dict, delta: float, rng: np.random.Generator) -> int:
+def predict(rule: str, event: dict, delta: float, rng: np.random.Generator, min_attempts: int = 0) -> int:
     m, asked, cands = event["mastery"], event["asked"], event["candidates"]
+    if rule == "gated":
+        return gated_attribution(m, asked, cands, event["evidence"], delta, min_attempts, True)[0]
     if rule == "margin":
         return margin_attribution(m, asked, cands, delta)[0]
     if rule == "always_asked":
@@ -90,12 +100,23 @@ def metrics(events: list[dict], preds: list[int]) -> dict:
     }
 
 
-def evaluate(rule: str, events: list[dict], delta: float = 0.0) -> dict:
+def evaluate(rule: str, events: list[dict], delta: float = 0.0, min_attempts: int = 0) -> dict:
     if rule != "random_candidate":
-        return metrics(events, [predict(rule, e, delta, None) for e in events])
+        return metrics(events, [predict(rule, e, delta, None, min_attempts) for e in events])
     rng = np.random.default_rng(SEED)  # average of many seeded draws, so the number is stable
     draws = [metrics(events, [predict(rule, e, delta, rng) for e in events]) for _ in range(N_RANDOM_DRAWS)]
     return {**{k: float(np.mean([d[k] for d in draws])) for k in draws[0]}, "n_events": len(events)}
+
+
+def select_setting(grid_rows: list[dict]) -> dict | None:
+    """The grid row with the highest prerequisite recall among those with precision >= the floor, or None.
+
+    Ties go to the higher precision, then the smaller delta, then the smaller min_attempts.
+    """
+    qualifying = [r for r in grid_rows if r["prereq_precision"] >= PRECISION_FLOOR and r["prereq_recall"] > 0]
+    if not qualifying:
+        return None
+    return max(qualifying, key=lambda r: (r["prereq_recall"], r["prereq_precision"], -r["delta"], -r["min_attempts"]))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -119,20 +140,27 @@ def main(argv: list[str] | None = None) -> None:
     val = collect_events(engine, df, set(folds[val_fold]))
     test = collect_events(engine, df, set(folds[test_fold]))
 
-    rows, val_scores = [], {}
-    for delta in GRID:
-        m = evaluate("margin", val, delta)
-        val_scores[delta] = m["selection_score"]
-        rows.append({"split": f"val{val_fold}", "rule": "margin", "delta": delta, **m, "chosen": ""})
-    chosen = max(GRID, key=lambda d: (val_scores[d], -d))  # best score, ties to the smaller delta
-    for r in rows:
-        r["chosen"] = int(r["delta"] == chosen)
+    grid = []
+    for delta in GRID_DELTA:
+        for min_attempts in GRID_MIN_ATTEMPTS:
+            m = evaluate("gated", val, delta, min_attempts)
+            grid.append({"split": f"val{val_fold}", "rule": "gated", "delta": delta, "min_attempts": min_attempts, **m,
+                         "qualifies": int(m["prereq_precision"] >= PRECISION_FLOOR and m["prereq_recall"] > 0), "chosen": 0})
+    best = select_setting(grid)
+    if best is not None:
+        best["chosen"] = 1
+    enabled = best is not None
+    delta, min_attempts = (best["delta"], best["min_attempts"]) if enabled else (0.0, DEFAULT_MIN_ATTEMPTS)
 
-    for label, rule, delta in (("margin", "margin", chosen), ("margin_delta0", "margin", 0.0),
-                               ("always_asked", "always_asked", None), ("lowest_mastery", "lowest_mastery", None),
-                               ("random_candidate", "random_candidate", None)):
-        rows.append({"split": f"test{test_fold}", "rule": label, "delta": "" if delta is None else delta,
-                     **evaluate(rule, test, delta or 0.0), "chosen": ""})
+    rows = list(grid)
+    chosen_label = "gated (chosen)" if enabled else "gated (disabled: always asked)"
+    for label, rule, d, k in ((chosen_label, "gated" if enabled else "always_asked", delta, min_attempts),
+                              ("margin_delta0 (previous rule)", "margin", 0.0, 0),
+                              ("always_asked", "always_asked", None, None), ("lowest_mastery", "lowest_mastery", None, None),
+                              ("random_candidate", "random_candidate", None, None)):
+        rows.append({"split": f"test{test_fold}", "rule": label, "delta": "" if d is None or label == "always_asked" else d,
+                     "min_attempts": "" if k is None or label != chosen_label else k,
+                     **evaluate(rule, test, d or 0.0, k or 0), "qualifies": "", "chosen": ""})
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -142,18 +170,20 @@ def main(argv: list[str] | None = None) -> None:
         for r in rows:
             writer.writerow({k: (f"{v:.4f}" if isinstance(v, float) and k not in ("delta",) else v) for k, v in r.items()})
 
-    config["attribution"] = {"rule": "margin", "delta": chosen, "grid": list(GRID), "selected_on": f"validation fold {val_fold}",
-                             "objective": "mean of asked-class recall and exact-prerequisite accuracy"}
+    config["attribution"] = {
+        "rule": "evidence_gated", "prereq_blame_enabled": enabled, "delta": delta, "min_attempts": min_attempts,
+        "grid": {"delta": list(GRID_DELTA), "min_attempts": list(GRID_MIN_ATTEMPTS)}, "selected_on": f"validation fold {val_fold}",
+        "criterion": f"max prerequisite recall subject to prerequisite precision >= {PRECISION_FLOOR}; none qualifying disables prerequisite blame"}
     config_path.write_text(json.dumps(config, indent=1) + "\n", encoding="utf-8")
 
     print(f"validation fold {val_fold}: {len(val)} wrong answers; test fold {test_fold}: {len(test)}")
-    print(f"{'split':<7}{'rule':<18}{'delta':>6}{'top1':>8}{'bal.acc':>9}{'recall':>8}{'prec.':>8}{'exact':>8}{'select':>8}")
+    print(f"{'split':<7}{'rule':<32}{'delta':>6}{'min':>4}{'top1':>8}{'bal.acc':>9}{'recall':>8}{'prec.':>8}{'exact':>8}")
     for r in rows:
         d = f"{r['delta']:.2f}" if r["delta"] != "" else ""
         mark = " <- chosen" if r["chosen"] == 1 else ""
-        print(f"{r['split']:<7}{r['rule']:<18}{d:>6}{r['top1']:>8.4f}{r['balanced_acc']:>9.4f}{r['prereq_recall']:>8.4f}"
-              f"{r['prereq_precision']:>8.4f}{r['exact_prereq_acc']:>8.4f}{r['selection_score']:>8.4f}{mark}")
-    print(f"chosen delta: {chosen} (saved to {config_path})")
+        print(f"{r['split']:<7}{r['rule']:<32}{d:>6}{r['min_attempts']:>4}{r['top1']:>8.4f}{r['balanced_acc']:>9.4f}{r['prereq_recall']:>8.4f}"
+              f"{r['prereq_precision']:>8.4f}{r['exact_prereq_acc']:>8.4f}{mark}")
+    print(f"prereq_blame_enabled: {enabled}  delta: {delta}  min_attempts: {min_attempts}  (saved to {config_path})")
 
 
 if __name__ == "__main__":
