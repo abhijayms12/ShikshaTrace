@@ -264,6 +264,10 @@ ablation). Needs the `[train]` extra.
 - `correct == 1`, `-1` and the cold start follow the behaviour rules above. All use `_diagnose`.
 - Latency: `python eval/benchmark.py` (`make bench`) reports P50/P95/P99 for the forward-only and
   attribution paths on a 50-step history. Target: P95 under 10 ms.
+- Diagnostics (`make diag`, `eval/attribution_diag.py`, `results/attribution_diag_fold0.md`) explain
+  the recovery numbers below. They do not change a default: `train` has `--max_len` and `--stride`
+  (defaults 50 and 25) and the engine has an optional `window` argument (default 50, the contract),
+  both used only to test a model trained and read with 200 steps.
 - Recovery (`results/bottleneck_recovery_fold0.csv`, test fold, wrong answers scored against the
   generator's `true_bottleneck`). At `delta = 0` the margin rule picks the same bottleneck as the
   lowest-mastery rule, and `delta` is chosen by validation balanced accuracy, so 0 won. About 82%

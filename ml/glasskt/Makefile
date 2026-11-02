@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install test synth train train-free recovery bench
+.PHONY: install test synth train train-free recovery train-w200 diag bench
 
 install:
 	$(PYTHON) -m pip install -e ".[train,eval]" pytest
@@ -27,6 +27,14 @@ train-free:
 # Run after `make synth train`.
 recovery:
 	$(PYTHON) eval/bottleneck_recovery.py
+
+# Diagnostics only (the defaults stay window 50): a model trained with max_len 200 into results/tmp/w200
+# (not committed), then results/attribution_diag_fold0.md for test fold 0. Needs `make synth train` first.
+train-w200:
+	$(PYTHON) -m glasskt.train --fold 0 --max_len 200 --out results/tmp/w200/glasskt_weights.pt --results results/tmp/w200
+
+diag: train-w200
+	$(PYTHON) eval/attribution_diag.py
 
 # GlassKTEngine latency, 1,000 calls with a 50-step history -> results/engine_latency.json.
 # Exits 1 if either path has P95 >= 10 ms.
