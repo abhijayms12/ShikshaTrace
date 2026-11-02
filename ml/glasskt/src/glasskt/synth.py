@@ -478,7 +478,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Generate prerequisite-aware synthetic students.")
     ap.add_argument("--n", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=SEED)
-    ap.add_argument("--qmatrix", default=None, help="Q-Matrix JSON (else env SHIKSHA_QMATRIX, else the bundled placeholder)")
+    ap.add_argument("--qmatrix", default=None, help="Q-Matrix JSON (else env SHIKSHA_QMATRIX, else the repo-root data/q_matrix.json)")
     ap.add_argument("--out-dir", default="data", help="where synth_15c.csv and folds.json go")
     ap.add_argument("--sanity-dir", default=None, help="also write sanity PNGs and summary.json here (needs matplotlib)")
     args = ap.parse_args(argv)

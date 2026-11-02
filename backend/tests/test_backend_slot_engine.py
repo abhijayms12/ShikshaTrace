@@ -1,4 +1,5 @@
 from backend.app.slot_engine import build_instruction, build_upgrade_prompt
+from shared.concepts import get_concept
 from shared.constants import AffectState, RLAction
 
 
@@ -11,7 +12,9 @@ def test_all_five_actions_have_templates():
 
 def test_drill_uses_misconception_and_question():
     text = build_instruction(RLAction.SOCRATIC_MISCONCEPTION_DRILL, 12, AffectState.CONFUSED, 12)
-    assert "Swaps x1 and x2" in text and "section formula" in text
+    concept = get_concept(12)  # read from data/q_matrix.json so the test follows Member 3's wording
+    question = concept.get("socratic_guiding_question") or concept["socratic_question"]
+    assert concept["common_misconception"] in text and question in text
 
 
 def test_unverified_step_asks_to_show_work():

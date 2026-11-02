@@ -1,8 +1,9 @@
 """GlassKTEngine: the trained model behind the contract in ml/glasskt/CLAUDE.md.
 
 Weights and config are loaded once in __init__ (CPU, eval mode, one thread). Every call runs one
-forward pass over the verified history (at most 50 steps). A wrong answer is then attributed to a
-concept with the gradient of the next-item logit with respect to the item's concept vector q'.
+forward pass over the verified history (at most 50 steps). A wrong answer is attributed with the
+margin rule: blame the weakest prerequisite candidate if it is weaker than the asked concept by
+more than `delta` (from config.json), else the asked concept.
 """
 from __future__ import annotations
 
@@ -23,6 +24,26 @@ log = logging.getLogger("glasskt.inference")
 
 # artifacts/ sits next to src/ in the repo (editable install or the backend's sys.path fallback).
 DEFAULT_WEIGHTS = Path(__file__).resolve().parents[2] / "artifacts" / "glasskt_weights.pt"
+ALLOW_MISMATCH_ENV = "GLASSKT_ALLOW_QMATRIX_MISMATCH"
+
+
+class QMatrixMismatchError(RuntimeError):
+    """The Q-Matrix is not the one the weights were trained on."""
+
+
+def margin_attribution(mastery: list[float], asked: int, candidates: list[int], delta: float) -> tuple[int, dict[int, float]]:
+    """The margin rule. Returns (bottleneck, {candidate: mastery[asked] - mastery[candidate]}).
+
+    If the weakest non-asked candidate p has mastery[p] < mastery[asked] - delta, it is the bottleneck;
+    otherwise the asked concept is. Ties between candidates go to the earlier one in `candidates`.
+    """
+    scores = {c: mastery[asked] - mastery[c] for c in candidates}
+    others = [c for c in candidates if c != asked]
+    if others:
+        weakest = min(others, key=lambda c: mastery[c])
+        if mastery[weakest] < mastery[asked] - delta:
+            return weakest, scores
+    return asked, scores
 
 
 class GlassKTEngine:
@@ -50,11 +71,17 @@ class GlassKTEngine:
         self.model: GlassKT = load_model(self.weights_path, model_cfg, device)
         for p in self.model.parameters():
             p.requires_grad_(False)
+        self.delta = float(self.config.get("attribution", {}).get("delta", 0.0))
         self.qmatrix: QMatrix = load_qmatrix(q_matrix_path)
         trained_on = self.config.get("qmatrix_sha256")
-        self.qmatrix_matches_training = trained_on is None or trained_on == qmatrix_sha256(q_matrix_path)
+        current = qmatrix_sha256(q_matrix_path)
+        self.qmatrix_matches_training = trained_on == current
         if not self.qmatrix_matches_training:
-            log.warning("Q-Matrix differs from the one the weights were trained on; retrain for best accuracy")
+            message = (f"Q-Matrix hash {current[:12]} differs from the one the weights were trained on "
+                       f"({str(trained_on)[:12]}); retrain with `make synth train`")
+            if os.environ.get(ALLOW_MISMATCH_ENV) != "1":
+                raise QMatrixMismatchError(f"{message}, or set {ALLOW_MISMATCH_ENV}=1 to run anyway")
+            log.warning("%s (running anyway: %s=1)", message, ALLOW_MISMATCH_ENV)
 
     # ---- the contract ------------------------------------------------------------------------
     def update_and_diagnose(self, history: list[dict], new_interaction: dict) -> dict:
@@ -84,23 +111,11 @@ class GlassKTEngine:
         mastery = [round(COLD_START_MASTERY * (1 - w) + float(m) * w, 4) for m in raw]
 
         if interaction["correct"] == 0:
-            q_next = np.zeros(N_CONCEPTS, dtype=np.float32)
-            q_next[_required(interaction)] = 1.0
-            grad = logit_gradient(self.model, raw, q_next, interaction.get("difficulty", 0.0))
-            peak = float(np.abs(grad[candidates]).max())
-            # all-zero gradient (for example a single-concept item): fall back to (1 - m) alone
-            scale = np.abs(grad) / peak if peak > 1e-12 else np.ones(N_CONCEPTS)
-            scores = {c: (1.0 - mastery[c]) * float(scale[c]) for c in candidates}
-            source = "attribution"
-        else:
-            scores = {c: 1.0 - mastery[c] for c in candidates}
-            source = "lowest_mastery"
-
-        if source == "attribution":
-            bottleneck = max(candidates, key=lambda c: scores[c])        # first max: ties go to candidate order
-        else:
-            bottleneck = min(candidates, key=lambda c: mastery[c])
-        return self._result(mastery, bottleneck, source, scores, history)
+            bottleneck, scores = margin_attribution(mastery, interaction["concept_id"], candidates, self.delta)
+            return self._result(mastery, bottleneck, "attribution", scores, history)
+        scores = {c: 1.0 - mastery[c] for c in candidates}
+        bottleneck = min(candidates, key=lambda c: mastery[c])           # first min: ties go to candidate order
+        return self._result(mastery, bottleneck, "lowest_mastery", scores, history)
 
     def model_mastery(self, history: list[dict]) -> list[float]:
         """The model's own mastery (15 floats, unrounded, no cold-start blend) after `history`.
@@ -146,17 +161,3 @@ class GlassKTEngine:
 def _required(interaction: dict) -> list[int]:
     """Required concepts, or [concept_id] when the list is empty (the training convention)."""
     return list(interaction.get("required_concept_ids") or [interaction["concept_id"]])
-
-
-def logit_gradient(model: GlassKT, mastery: torch.Tensor, q_next: np.ndarray, difficulty: float) -> np.ndarray:
-    """g = d logit P(correct) / d q' at the item (q_next, difficulty), for a fixed mastery state.
-
-    q' is a float vector, so every entry has a gradient, including the zeros (concepts the item does
-    not require). Returns a numpy vector of length num_concepts.
-    """
-    q = torch.tensor(q_next, dtype=torch.float32, requires_grad=True)
-    d = torch.tensor(float(difficulty), dtype=torch.float32)
-    with torch.enable_grad():
-        logit = model.next_logits(None, mastery.detach(), q, d)
-        logit.backward()
-    return q.grad.numpy().copy()

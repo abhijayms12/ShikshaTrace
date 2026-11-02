@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install test synth train train-free bench
+.PHONY: install test synth train train-free recovery bench
 
 install:
 	$(PYTHON) -m pip install -e ".[train,eval]" pytest
@@ -21,6 +21,12 @@ train:
 # Ablation: free head Linear(hidden + e_q' -> 1). Weights go to results/tmp (not committed); metrics join the same CSV.
 train-free:
 	$(PYTHON) -m glasskt.train --fold 0 --head free --out results/tmp/free/glasskt_weights.pt
+
+# Chooses the margin rule's delta on the validation fold, evaluates every rule on the test fold,
+# writes results/bottleneck_recovery_fold0.csv and saves the chosen delta into artifacts/config.json.
+# Run after `make synth train`.
+recovery:
+	$(PYTHON) eval/bottleneck_recovery.py
 
 # GlassKTEngine latency, 1,000 calls with a 50-step history -> results/engine_latency.json.
 # Exits 1 if either path has P95 >= 10 ms.
