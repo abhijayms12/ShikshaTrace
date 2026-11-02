@@ -481,9 +481,12 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--qmatrix", default=None, help="Q-Matrix JSON (else env SHIKSHA_QMATRIX, else the repo-root data/q_matrix.json)")
     ap.add_argument("--out-dir", default="data", help="where synth_15c.csv and folds.json go")
     ap.add_argument("--sanity-dir", default=None, help="also write sanity PNGs and summary.json here (needs matplotlib)")
+    ap.add_argument("--length", type=int, default=None,
+                    help="fixed number of rows per student (default: 30 to 80, drawn per student). For sample-complexity sweeps")
     args = ap.parse_args(argv)
 
-    result = generate(args.n, args.seed, load_qmatrix(args.qmatrix))
+    config = SynthConfig(len_min=args.length, len_max=args.length) if args.length else None
+    result = generate(args.n, args.seed, load_qmatrix(args.qmatrix), config)
     out = Path(args.out_dir)
     write_csv(result.rows, out / "synth_15c.csv")
     write_folds(result.groups, args.seed, out / "folds.json")

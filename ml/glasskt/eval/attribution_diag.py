@@ -110,7 +110,8 @@ def collect(engine: GlassKTEngine, df: pd.DataFrame, students: set[int]) -> tupl
                 n[c] += 1
                 right[c] += r.correct == 1
                 bkt[c] = bkt_update(bkt[c], r.correct == 1)
-            steps.append({"student": sid, "pred": np.array(out["mastery_vector"]), "true": true_after})
+            steps.append({"student": sid, "pred": np.array(out["mastery_vector"]), "true": true_after,
+                          "evidence": out["concept_evidence"]})
             if r.correct == 0:
                 counts["wrong_answers"] += 1
                 if prev_true is not None:
@@ -125,6 +126,7 @@ def collect(engine: GlassKTEngine, df: pd.DataFrame, students: set[int]) -> tupl
                         "mastery": list(out["mastery_vector"]),
                         "laplace": [laplace_accuracy(right[c], n[c]) for c in range(N_CONCEPTS)],
                         "bkt": bkt.tolist(),
+                        "evidence": out["concept_evidence"], "attempts_full": n.tolist(),
                         "true_before": prev_true, "true_after": true_after,
                     })
             seen |= {step["concept_id"], *required}

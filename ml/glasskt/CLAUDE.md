@@ -54,9 +54,17 @@ GlassKTEngine(weights_path=None, q_matrix_path=None, device="cpu")
         "bottleneck_concept_id": int,
         "bottleneck_source": "attribution" | "lowest_mastery" | "cold_start",
         "bottleneck_scores": {str(concept_id): float},   # string keys, JSON-safe
+        "concept_evidence": [15 ints],                   # verified attempts per concept in `history`
         "history": [last 50 verified interactions],
     }
 ```
+
+`concept_evidence[c]` counts the verified steps in the returned `history` that required concept `c`
+(each required concept of a step is one attempt; a step whose required list is empty counts its own
+concept; a repeated id in one step counts once). It is additive: it is derived from `history`, so
+Member 4 does not have to store it. A `correct == -1` call returns the same value as a recompute on
+the unchanged history, and a cold start returns 15 zeros. A consumer should treat a concept with
+evidence below 2 as barely observed (the dashboard greys it out).
 
 The whole output must survive `json.loads(json.dumps(out)) == out`, because
 Member 4 stores it in Redis. That is why `bottleneck_scores` keys are strings
@@ -77,7 +85,7 @@ answer counts immediately.
   bottleneck = lowest-mastery candidate). Implementations must run the same
   internal function for both paths so they cannot diverge. With no verified
   history this is a cold start.
-- `correct == 0`: bottleneck comes from the margin rule (see "Engine and
+- `correct == 0`: bottleneck comes from the evidence-gated margin rule (see "Engine and
   simulator") over the candidates: the asked concept, the required concepts and
   their prerequisites up to 2 levels. The source is "attribution".
 - `correct == 1`: bottleneck is the lowest-mastery candidate.
@@ -242,13 +250,21 @@ ablation). Needs the `[train]` extra.
   Q-Matrix change.
 - Each call runs one forward pass over the verified history (at most 50 steps). `mastery_vector`
   is `0.5 * (1 - w) + m * w` with `m` the mastery head after the last verified step.
-- `correct == 0`, the margin rule. `asked` is `concept_id`; candidates come from
-  `QMatrix.candidate_ids`; `m` is the returned (blended) mastery. Let `p` be the candidate other than
-  `asked` with the lowest `m_p` (ties go to candidate order). If `m_p < m_asked - delta` the
-  bottleneck is `p`, else it is `asked`. The source stays "attribution".
+- `correct == 0`, the evidence-gated margin rule. `asked` is `concept_id`; candidates come from
+  `QMatrix.candidate_ids`; `m` is the returned (blended) mastery; `evidence` is `concept_evidence`.
+  A prerequisite candidate `p` (any candidate other than `asked`) is blamed only if
+  `evidence[p] >= min_attempts` AND `m_p < m_asked - delta`. Among the qualifying `p` the lowest
+  `m_p` wins (ties go to candidate order); if none qualifies, or prerequisite blame is disabled,
+  the bottleneck is `asked`. The source stays "attribution".
   `bottleneck_scores = {str(c): m_asked - m_c}` for every candidate (so `asked` scores 0 and a
-  weaker candidate scores above 0). `delta` is `attribution.delta` in `config.json`, default 0.0.
-  It is chosen on the validation fold by `eval/bottleneck_recovery.py` (`make recovery`).
+  weaker candidate scores above 0, whether or not the gate lets it be blamed).
+  `config.json` carries `attribution.prereq_blame_enabled`, `attribution.delta` and
+  `attribution.min_attempts` (defaults when absent: enabled, 0.0, 2). They are chosen on the
+  validation fold by `eval/bottleneck_recovery.py` (`make recovery`): grid delta in
+  {0, 0.05, 0.1, 0.15, 0.2, 0.3} x min_attempts in {1, 2, 3}, the setting with the highest
+  prerequisite recall subject to prerequisite precision >= 0.6, and if none qualifies
+  `prereq_blame_enabled` is false (always the asked concept). With `min_attempts = 0` the rule is
+  the plain margin rule derived below.
 - Derivation. Under the softmin head, with required set `R` (`q'_r = 1` on `R`), `D = |R|` and
   `s = -tau * log(sum_R exp(-m_r / tau) / D)`, the derivative at an entry `c` outside `R`
   (a zero entry) is `ds/dq'_c = (tau / D) * (1 - exp((s - m_c) / tau))`. It is monotone increasing
@@ -269,12 +285,18 @@ ablation). Needs the `[train]` extra.
   (defaults 50 and 25) and the engine has an optional `window` argument (default 50, the contract),
   both used only to test a model trained and read with 200 steps.
 - Recovery (`results/bottleneck_recovery_fold0.csv`, test fold, wrong answers scored against the
-  generator's `true_bottleneck`). At `delta = 0` the margin rule picks the same bottleneck as the
-  lowest-mastery rule, and `delta` is chosen by validation balanced accuracy, so 0 won. About 82%
-  of wrong answers truly blame the asked concept, so "always asked" has the best top-1 accuracy but
-  never names a prerequisite. The margin rule finds the right prerequisite in about 28% of the
-  prerequisite cases, below a random candidate (about 34%): at this model quality, which
-  prerequisite is to blame is not reliably recoverable. Read a non-asked bottleneck as a hint.
+  generator's `true_bottleneck`). About 82% of wrong answers truly blame the asked concept, so
+  "always asked" has the best top-1 accuracy but never names a prerequisite. The plain margin rule
+  (delta 0, no gate) finds the exact prerequisite in about 28% of the prerequisite cases, below a
+  random candidate (about 34%). Validation selected delta 0.1 and min_attempts 2 for the gated rule,
+  the only region where prerequisite precision reaches 0.6: on the test fold it blames a prerequisite
+  on about 6% of the true-prerequisite cases, with class-level precision about 0.65 and exact-prerequisite
+  accuracy about 2%. At this model quality, which prerequisite is to blame is not reliably
+  recoverable. Read a non-asked bottleneck as a hint.
+- Why (`results/attribution_diag_fold0.md`, `results/sample_complexity_fold0.md`,
+  `results/mastery_calibration_fold0.md`): the mastery estimate has almost no per-concept resolution
+  within a student, and the sweep over sequence length (`make sweep`) shows how recovery moves with
+  data per concept.
 
 `glasskt.synth.SimStudent(seed, group=None, qmatrix=None)` is a steppable simulated student for RL
 environments: `reset()`, `step(concept_id, required_concept_ids, difficulty) -> 0/1`,

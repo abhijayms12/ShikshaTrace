@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from .constants import COLD_START_MASTERY, COLD_START_STEPS, HISTORY_LIMIT, N_CONCEPTS, PREREQ_DEPTH
-from .interactions import fill_steps_since_last, validate_interaction
+from .interactions import concept_evidence, fill_steps_since_last, validate_interaction
 from .model import GlassKT, History, load_model, steps_bucket
 from .qmatrix import QMatrix, load_qmatrix, qmatrix_sha256
 
@@ -43,6 +43,26 @@ def margin_attribution(mastery: list[float], asked: int, candidates: list[int], 
         weakest = min(others, key=lambda c: mastery[c])
         if mastery[weakest] < mastery[asked] - delta:
             return weakest, scores
+    return asked, scores
+
+
+DEFAULT_MIN_ATTEMPTS = 2
+
+
+def gated_attribution(mastery: list[float], asked: int, candidates: list[int], evidence: list[int], delta: float,
+                      min_attempts: int, enabled: bool = True) -> tuple[int, dict[int, float]]:
+    """The evidence-gated margin rule. Returns (bottleneck, {candidate: mastery[asked] - mastery[candidate]}).
+
+    A prerequisite candidate p (any candidate other than `asked`) may be blamed only if the student has at
+    least `min_attempts` verified attempts on it (`evidence[p]`) AND mastery[p] < mastery[asked] - delta.
+    Among those, the lowest mastery wins (ties go to the earlier candidate). Otherwise, or when `enabled`
+    is False, the asked concept is blamed. With min_attempts 0 this is `margin_attribution`.
+    """
+    scores = {c: mastery[asked] - mastery[c] for c in candidates}
+    if enabled:
+        qualifying = [c for c in candidates if c != asked and evidence[c] >= min_attempts and mastery[c] < mastery[asked] - delta]
+        if qualifying:
+            return min(qualifying, key=lambda c: mastery[c]), scores
     return asked, scores
 
 
@@ -77,7 +97,10 @@ class GlassKTEngine:
         self.model: GlassKT = load_model(self.weights_path, model_cfg, device)
         for p in self.model.parameters():
             p.requires_grad_(False)
-        self.delta = float(self.config.get("attribution", {}).get("delta", 0.0))
+        attribution = self.config.get("attribution", {})
+        self.prereq_blame_enabled = bool(attribution.get("prereq_blame_enabled", True))
+        self.delta = float(attribution.get("delta", 0.0))
+        self.min_attempts = int(attribution.get("min_attempts", DEFAULT_MIN_ATTEMPTS))
         self.qmatrix: QMatrix = load_qmatrix(q_matrix_path)
         trained_on = self.config.get("qmatrix_sha256")
         current = qmatrix_sha256(q_matrix_path)
@@ -117,7 +140,8 @@ class GlassKTEngine:
         mastery = [round(COLD_START_MASTERY * (1 - w) + float(m) * w, 4) for m in raw]
 
         if interaction["correct"] == 0:
-            bottleneck, scores = margin_attribution(mastery, interaction["concept_id"], candidates, self.delta)
+            bottleneck, scores = gated_attribution(mastery, interaction["concept_id"], candidates, concept_evidence(history),
+                                                   self.delta, self.min_attempts, self.prereq_blame_enabled)
             return self._result(mastery, bottleneck, "attribution", scores, history)
         scores = {c: 1.0 - mastery[c] for c in candidates}
         bottleneck = min(candidates, key=lambda c: mastery[c])           # first min: ties go to candidate order
@@ -144,6 +168,7 @@ class GlassKTEngine:
             "bottleneck_concept_id": int(bottleneck),
             "bottleneck_source": source,
             "bottleneck_scores": {str(c): round(float(s), 4) for c, s in scores.items()},
+            "concept_evidence": concept_evidence(history),
             "history": history,
         }
 
