@@ -1,871 +1,176 @@
 {
-  "_note": "Owner: Member 3. The 15 concept IDs are shared and locked. The problems array contains 50 benchmark-linked gold seed records with required concepts, difficulty, and gold steps.",
   "concepts": [
     {
       "id": 0,
       "name": "QUAD_STD_FORM",
-      "chapter": "Quadratic Equations",
-      "description": "Standard form ax^2 + bx + c = 0 and identifying coefficients",
+      "chapter": "Chapter 4: Quadratic Equations",
+      "description": "Standard form ax^2+bx+c=0 and identifying coefficients",
       "prerequisites": [],
-      "common_misconception": "Reads a, b and c before moving every term to one side, or drops the sign of b or c.",
-      "socratic_question": "Before reading off a, b and c, have you moved every term to one side so the other side is exactly 0?"
+      "common_misconception": "Forgetting to move all terms to one side before reading the signs of a, b, and c.",
+      "socratic_guiding_question": "Before listing a, b, and c, is the right-hand side of your equation equal to zero?"
     },
     {
       "id": 1,
       "name": "QUAD_SIGN_RULES",
-      "chapter": "Quadratic Equations",
+      "chapter": "Chapter 4: Quadratic Equations",
       "description": "Sign rules when splitting the middle term",
-      "prerequisites": [
-        0
-      ],
-      "common_misconception": "Splits the middle term into two numbers with the right product but the wrong signs, for example splitting -5x into +2x and +3x.",
-      "socratic_question": "When you split the middle term, what must the two numbers multiply to, and what must they add up to, signs included?"
+      "prerequisites": [0],
+      "common_misconception": "Choosing two numbers that add to b in magnitude but have signs that multiply to -ac instead of +ac.",
+      "socratic_guiding_question": "When you multiply your two split numbers together, do their signs give the exact sign of a*c?"
     },
     {
       "id": 2,
       "name": "QUAD_FACTORIZATION",
-      "chapter": "Quadratic Equations",
+      "chapter": "Chapter 4: Quadratic Equations",
       "description": "Factoring by grouping and the zero-product property",
-      "prerequisites": [
-        1
-      ],
-      "common_misconception": "Sets the product of the factors equal to a non-zero number, or forgets to set each factor to zero separately.",
-      "socratic_question": "Once the equation reads (factor)(factor) = 0, what does the zero-product property tell you about each factor?"
+      "prerequisites": [0, 1],
+      "common_misconception": "Not flipping the sign of the root when setting the factor (x - r) = 0.",
+      "socratic_guiding_question": "If the factor is (x + k) = 0, what value of x makes that bracket become zero?"
     },
     {
       "id": 3,
       "name": "QUAD_DISCRIMINANT",
-      "chapter": "Quadratic Equations",
-      "description": "Computing D = b^2 - 4ac and the nature of roots",
-      "prerequisites": [
-        0
-      ],
-      "common_misconception": "Squares b without its sign (so a negative b gives a negative square), or misreads what the sign of D says about the roots.",
-      "socratic_question": "When b is negative, what happens to the sign when you compute b squared, and what does the sign of D tell you about the roots?"
+      "chapter": "Chapter 4: Quadratic Equations",
+      "description": "Computing D=b^2-4ac and the nature of roots",
+      "prerequisites": [0],
+      "common_misconception": "Writing b^2 as a negative number when b itself is negative, or dropping the negative sign on c.",
+      "socratic_guiding_question": "When you square a negative value of b, should b^2 be positive or negative?"
     },
     {
       "id": 4,
       "name": "QUAD_FORMULA",
-      "chapter": "Quadratic Equations",
+      "chapter": "Chapter 4: Quadratic Equations",
       "description": "Applying the quadratic formula and sign substitution",
-      "prerequisites": [
-        3
-      ],
-      "common_misconception": "Substitutes b instead of -b, or divides only part of the numerator by 2a.",
-      "socratic_question": "In the formula, what is -b when b itself is negative, and which terms does the 2a divide?"
+      "prerequisites": [0, 3],
+      "common_misconception": "Forgetting the minus sign in -b when b is already negative, or dividing only the square root by 2a.",
+      "socratic_guiding_question": "In -b +/- sqrt(D), if b is negative, what happens when you take the negative of a negative?"
     },
     {
       "id": 5,
       "name": "AP_COMMON_DIFF",
-      "chapter": "Arithmetic Progressions",
+      "chapter": "Chapter 5: Arithmetic Progressions",
       "description": "Identifying first term a and common difference d",
       "prerequisites": [],
-      "common_misconception": "Subtracts in the wrong order, or confuses the first term with the common difference.",
-      "socratic_question": "Which term do you subtract from which to get d, and is the gap the same between every consecutive pair?"
+      "common_misconception": "Computing d as a1 - a2 instead of a2 - a1 in a decreasing sequence.",
+      "socratic_guiding_question": "Is the common difference d found by (second term minus first term) or (first term minus second term)?"
     },
     {
       "id": 6,
       "name": "AP_NEG_FRAC_DIFF",
-      "chapter": "Arithmetic Progressions",
+      "chapter": "Chapter 5: Arithmetic Progressions",
       "description": "Handling negative or fractional common differences",
-      "prerequisites": [
-        5
-      ],
-      "common_misconception": "Writes d = +3 for a decreasing AP such as 21, 18, 15, losing the minus sign, or mishandles a fractional d.",
-      "socratic_question": "Is the list going up or down as you move right, so should d be positive or negative?"
+      "prerequisites": [5],
+      "common_misconception": "Dropping the negative sign of d when multiplying (n - 1)*d.",
+      "socratic_guiding_question": "Since the sequence is decreasing, what sign must d carry inside the bracket (n - 1)*d?"
     },
     {
       "id": 7,
       "name": "AP_NTH_TERM",
-      "chapter": "Arithmetic Progressions",
-      "description": "Using a_n = a + (n-1)d to find a specific term",
-      "prerequisites": [
-        5
-      ],
-      "common_misconception": "Uses a + nd instead of a + (n-1)d.",
-      "socratic_question": "To get from the first term to the nth term, how many steps of size d do you take?"
+      "chapter": "Chapter 5: Arithmetic Progressions",
+      "description": "Using a_n=a+(n-1)d to find a specific term",
+      "prerequisites": [5, 6],
+      "common_misconception": "Using a + n*d instead of a + (n - 1)*d, or adding a and d before multiplying by (n - 1).",
+      "socratic_guiding_question": "To reach the nth term from the 1st term, how many jumps of size d do you actually take?"
     },
     {
       "id": 8,
       "name": "AP_FIND_N",
-      "chapter": "Arithmetic Progressions",
+      "chapter": "Chapter 5: Arithmetic Progressions",
       "description": "Rearranging the a_n formula to find the number of terms n",
-      "prerequisites": [
-        7,
-        6
-      ],
-      "common_misconception": "Rearranges a_n = a + (n-1)d incorrectly, loses the 1, or substitutes d with the wrong sign.",
-      "socratic_question": "Starting from a_n = a + (n-1)d, which operation isolates (n-1) first, and what sign does d carry in this list?"
+      "prerequisites": [6, 7],
+      "common_misconception": "Forgetting to add 1 after dividing (a_n - a) by d.",
+      "socratic_guiding_question": "Once you divide (a_n - a) by d, what does that value equal: n, or (n - 1)?"
     },
     {
       "id": 9,
       "name": "AP_SUM_FORMULA",
-      "chapter": "Arithmetic Progressions",
-      "description": "S_n = (n/2)[2a + (n-1)d]",
-      "prerequisites": [
-        7
-      ],
-      "common_misconception": "Uses n instead of n/2, forgets the (n-1), or mixes the two forms of the sum formula.",
-      "socratic_question": "In S_n = (n/2)[2a + (n-1)d], which values do you already know and which one are you missing?"
+      "chapter": "Chapter 5: Arithmetic Progressions",
+      "description": "S_n=(n/2)[2a+(n-1)d]",
+      "prerequisites": [7, 8],
+      "common_misconception": "Writing a instead of 2a inside the sum bracket, confusing the Sn formula with the an formula.",
+      "socratic_guiding_question": "When pairing the first and last terms of an AP, why does the formula start with 2a instead of just a?"
     },
     {
       "id": 10,
       "name": "COORD_DISTANCE",
-      "chapter": "Coordinate Geometry",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Distance formula, including squaring negatives",
       "prerequisites": [],
-      "common_misconception": "Squares only the number so (-3)^2 becomes -9, or forgets the square root at the end.",
-      "socratic_question": "What is a negative number multiplied by itself, and have you taken the square root at the end?"
+      "common_misconception": "Subtracting x2 - y2 instead of x2 - x1, or getting a negative result after squaring a negative difference.",
+      "socratic_guiding_question": "When you subtract a negative coordinate, say x2 - (-x1), what happens to the two minus signs?"
     },
     {
       "id": 11,
       "name": "COORD_COLLINEARITY",
-      "chapter": "Coordinate Geometry",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Proving collinearity using distance or area",
-      "prerequisites": [
-        10
-      ],
-      "common_misconception": "Checks only one pair of distances, or compares the wrong combination of lengths.",
-      "socratic_question": "If three points lie on one straight line, how must the three pairwise distances relate to each other?"
+      "prerequisites": [10],
+      "common_misconception": "Assuming three points are collinear just because AB = BC without checking if AB + BC = AC.",
+      "socratic_guiding_question": "For three points A, B, C to lie on a straight line, how must the two shorter distances relate to the longest distance?"
     },
     {
       "id": 12,
       "name": "COORD_SECTION_PAIRING",
-      "chapter": "Coordinate Geometry",
-      "description": "Cross-multiplying ratios (m1 x2 + m2 x1) in the section formula",
-      "prerequisites": [
-        10
-      ],
-      "common_misconception": "Swaps x1 and x2 when cross-multiplying, pairing m1 with the wrong point.",
-      "socratic_question": "In the section formula, does m1 multiply the x of the first point or the x of the second point?"
+      "chapter": "Chapter 7: Coordinate Geometry",
+      "description": "Cross-multiplying ratios (m1*x2+m2*x1) in the section formula",
+      "prerequisites": [10],
+      "common_misconception": "Multiplying m1 with x1 and m2 with x2 instead of cross-multiplying across the segments.",
+      "socratic_guiding_question": "In the section formula, does the ratio m1 multiply with the starting point x1 or the opposite endpoint x2?"
     },
     {
       "id": 13,
       "name": "COORD_FIND_RATIO",
-      "chapter": "Coordinate Geometry",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Using k:1 substitution to find a division ratio",
-      "prerequisites": [
-        12
-      ],
-      "common_misconception": "Sets up k:1 with the wrong pairing, then blames the textbook when k comes out negative.",
-      "socratic_question": "When you assume the ratio k:1, which point does k pair with, and what would a negative k tell you about the division?"
+      "prerequisites": [12],
+      "common_misconception": "Solving for k using the x-coordinate without verifying that the same k satisfies the y-coordinate.",
+      "socratic_guiding_question": "If the point divides the line in ratio k:1, what expression do you get for the x-coordinate in terms of k?"
     },
     {
       "id": 14,
       "name": "COORD_MIDPOINT",
-      "chapter": "Coordinate Geometry",
+      "chapter": "Chapter 7: Coordinate Geometry",
       "description": "Midpoint formula in geometric figures",
-      "prerequisites": [
-        10
-      ],
-      "common_misconception": "Adds the coordinates but forgets to divide by 2, or averages an x with a y.",
-      "socratic_question": "Which coordinates are averaged together in the midpoint, and what do you divide by?"
+      "prerequisites": [10, 12],
+      "common_misconception": "Subtracting the coordinates (x2 - x1)/2 instead of averaging them (x1 + x2)/2.",
+      "socratic_guiding_question": "Since a midpoint is the exact average of two endpoints, should you add or subtract the two coordinates?"
     }
   ],
-  "problems": [
+  "seed_problems": [
     {
-      "problem_id": "cbse_500_001",
-      "concept_id": 0,
-      "question_text": "Write the quadratic equation 3x^2 = 3x - 6 in standard form ax^2 + bx + c = 0 and identify a, b, and c.",
-      "required_concept_ids": [
-        0
-      ],
-      "estimated_difficulty": -0.6,
-      "gold_steps": [
-        "3*x**2 - 3*x + 6 = 0 (a=3, b=-3, c=6)"
-      ],
-      "final_answer": "a = 3, b = -3, c = 6"
-    },
-    {
-      "problem_id": "cbse_500_002",
-      "concept_id": 1,
-      "question_text": "Find the roots of x^2 - 9x + 18 = 0 by splitting the middle term.",
-      "required_concept_ids": [
-        0,
-        1
-      ],
-      "estimated_difficulty": -0.3,
-      "gold_steps": [
-        "x**2 - 3*x - 6*x + 18 = 0"
-      ],
-      "final_answer": "x = 3, 6"
-    },
-    {
-      "problem_id": "cbse_500_003",
-      "concept_id": 2,
-      "question_text": "Solve (x - 4)(x + 9) = 0 to find the roots of the quadratic equation.",
-      "required_concept_ids": [
-        0,
-        1,
-        2
-      ],
-      "estimated_difficulty": -0.1,
-      "gold_steps": [
-        "x = 4 or x = -9"
-      ],
-      "final_answer": "x = 4, -9"
-    },
-    {
-      "problem_id": "cbse_500_004",
-      "concept_id": 3,
-      "question_text": "Find the discriminant D = b^2 - 4ac of the equation x^2 - 4x + 2 = 0.",
-      "required_concept_ids": [
-        0,
-        3
-      ],
-      "estimated_difficulty": 0.1,
-      "gold_steps": [
-        "D = (-4)**2 - 4*1*2 = 8"
-      ],
-      "final_answer": "D = 8"
-    },
-    {
-      "problem_id": "cbse_500_005",
-      "concept_id": 4,
-      "question_text": "Apply the quadratic formula to solve x^2 - 12x + 35 = 0.",
-      "required_concept_ids": [
-        0,
-        3,
-        4
-      ],
-      "estimated_difficulty": 0.4,
-      "gold_steps": [
-        "x = (-(-12) +/- sqrt(4)) / 2 = 7 or 5"
-      ],
-      "final_answer": "x = 7, 5"
-    },
-    {
-      "problem_id": "cbse_500_006",
-      "concept_id": 5,
-      "question_text": "For the AP: 8, 12, 16, ..., write the first term a and common difference d.",
-      "required_concept_ids": [
-        5
-      ],
-      "estimated_difficulty": -0.7,
-      "gold_steps": [
-        "a = 8, d = 12 - 8 = 4"
-      ],
-      "final_answer": "a = 8, d = 4"
-    },
-    {
-      "problem_id": "cbse_500_007",
-      "concept_id": 6,
-      "question_text": "Find the 10th term of the decreasing AP: 20, 17, 14, ...",
-      "required_concept_ids": [
-        5,
-        6,
-        7
-      ],
-      "estimated_difficulty": -0.2,
-      "gold_steps": [
-        "d = -3, a_10 = 20 + 9*(-3) = -7"
-      ],
-      "final_answer": "a_10 = -7"
-    },
-    {
-      "problem_id": "cbse_500_008",
-      "concept_id": 7,
-      "question_text": "Find the 12th term of the AP whose first term is 6 and common difference is 2.",
-      "required_concept_ids": [
-        5,
-        7
-      ],
-      "estimated_difficulty": 0,
-      "gold_steps": [
-        "a_12 = 6 + (12 - 1)*2 = 28"
-      ],
-      "final_answer": "a_12 = 28"
-    },
-    {
-      "problem_id": "cbse_500_009",
-      "concept_id": 8,
-      "question_text": "Which term of the AP 6, 10, 14, ... is 66?",
-      "required_concept_ids": [
-        5,
-        7,
-        8
-      ],
-      "estimated_difficulty": 0.3,
-      "gold_steps": [
-        "n - 1 = (66 - 6) / 4 = 15 => n = 16"
-      ],
-      "final_answer": "n = 16"
-    },
-    {
-      "problem_id": "cbse_500_010",
-      "concept_id": 9,
-      "question_text": "Find the sum of the first 8 terms of the AP where a = 3 and d = 3.",
-      "required_concept_ids": [
-        5,
-        7,
-        9
-      ],
-      "estimated_difficulty": 0.5,
-      "gold_steps": [
-        "S_8 = (8/2)*(2*3 + (8 - 1)*3) = 108"
-      ],
-      "final_answer": "S_8 = 108"
-    },
-    {
-      "problem_id": "cbse_500_011",
-      "concept_id": 10,
-      "question_text": "Find the distance between points A(6, 5) and B(-12, 5).",
-      "required_concept_ids": [
-        10
-      ],
-      "estimated_difficulty": -0.2,
-      "gold_steps": [
-        "d = sqrt((-12 - 6)**2 + 0) = 18"
-      ],
-      "final_answer": "Distance = 18"
-    },
-    {
-      "problem_id": "cbse_500_012",
-      "concept_id": 11,
-      "question_text": "Check if points A(1, 2), B(3, 5), and C(5, 11) are collinear.",
-      "required_concept_ids": [
-        10,
-        11
-      ],
-      "estimated_difficulty": 0.4,
-      "gold_steps": [
-        "Slope AB != Slope BC, or AB + BC != AC, so not collinear"
-      ],
-      "final_answer": "Not collinear"
-    },
-    {
-      "problem_id": "cbse_500_013",
-      "concept_id": 12,
-      "question_text": "Find the x-coordinate of the point dividing the join of (4, 2) and (13, 8) in the ratio 1:5.",
-      "required_concept_ids": [
-        12
-      ],
-      "estimated_difficulty": 0.3,
-      "gold_steps": [
-        "x = (1*13 + 5*4) / (1 + 5)"
-      ],
-      "final_answer": "x = 5.50"
-    },
-    {
-      "problem_id": "cbse_500_014",
-      "concept_id": 13,
-      "question_text": "In what ratio does the point P(6, 4) divide the line segment joining A(1, 2) and B(16, 6)?",
-      "required_concept_ids": [
-        12,
-        13
-      ],
-      "estimated_difficulty": 0.6,
-      "gold_steps": [
-        "Using k:1 ratio, (k*(x2) + 1*(x1))/(k + 1) = x_p => k = 1/2 (ratio 1:2)"
-      ],
-      "final_answer": "1:2"
-    },
-    {
-      "problem_id": "cbse_500_015",
-      "concept_id": 14,
-      "question_text": "Find the midpoint of the line segment joining A(1, 8) and B(8, 13).",
-      "required_concept_ids": [
-        10,
-        14
-      ],
+      "problem_id": "seed_001",
+      "question_text": "Find the roots of the quadratic equation x^2 - 5x + 6 = 0 by factorization.",
+      "primary_concept_id": 1,
+      "required_concept_ids": [0, 1, 2],
       "estimated_difficulty": -0.4,
       "gold_steps": [
-        "Midpoint = ((1 + 8)/2, (8 + 13)/2) = (4.5, 10.5)"
-      ],
-      "final_answer": "(4.5, 10.5)"
+        "x^2 - 2x - 3x + 6 = 0",
+        "x*(x - 2) - 3*(x - 2) = 0",
+        "(x - 2)*(x - 3) = 0"
+      ]
     },
     {
-      "problem_id": "cbse_500_016",
-      "concept_id": 0,
-      "question_text": "Write the quadratic equation 5x^2 = 9x - 2 in standard form ax^2 + bx + c = 0 and identify a, b, and c.",
-      "required_concept_ids": [
-        0
-      ],
-      "estimated_difficulty": -0.6,
-      "gold_steps": [
-        "5*x**2 - 9*x + 2 = 0 (a=5, b=-9, c=2)"
-      ],
-      "final_answer": "a = 5, b = -9, c = 2"
-    },
-    {
-      "problem_id": "cbse_500_017",
-      "concept_id": 1,
-      "question_text": "Find the roots of x^2 - 10x + 16 = 0 by splitting the middle term.",
-      "required_concept_ids": [
-        0,
-        1
-      ],
-      "estimated_difficulty": -0.3,
-      "gold_steps": [
-        "x**2 - 2*x - 8*x + 16 = 0"
-      ],
-      "final_answer": "x = 2, 8"
-    },
-    {
-      "problem_id": "cbse_500_018",
-      "concept_id": 2,
-      "question_text": "Solve (x - 7)(x + 9) = 0 to find the roots of the quadratic equation.",
-      "required_concept_ids": [
-        0,
-        1,
-        2
-      ],
-      "estimated_difficulty": -0.1,
-      "gold_steps": [
-        "x = 7 or x = -9"
-      ],
-      "final_answer": "x = 7, -9"
-    },
-    {
-      "problem_id": "cbse_500_019",
-      "concept_id": 3,
-      "question_text": "Find the discriminant D = b^2 - 4ac of the equation x^2 - 6x + 6 = 0.",
-      "required_concept_ids": [
-        0,
-        3
-      ],
-      "estimated_difficulty": 0.1,
-      "gold_steps": [
-        "D = (-6)**2 - 4*1*6 = 12"
-      ],
-      "final_answer": "D = 12"
-    },
-    {
-      "problem_id": "cbse_500_020",
-      "concept_id": 4,
-      "question_text": "Apply the quadratic formula to solve x^2 - 14x + 48 = 0.",
-      "required_concept_ids": [
-        0,
-        3,
-        4
-      ],
-      "estimated_difficulty": 0.4,
-      "gold_steps": [
-        "x = (-(-14) +/- sqrt(4)) / 2 = 8 or 6"
-      ],
-      "final_answer": "x = 8, 6"
-    },
-    {
-      "problem_id": "cbse_500_021",
-      "concept_id": 5,
-      "question_text": "For the AP: 3, 7, 11, ..., write the first term a and common difference d.",
-      "required_concept_ids": [
-        5
-      ],
-      "estimated_difficulty": -0.7,
-      "gold_steps": [
-        "a = 3, d = 7 - 3 = 4"
-      ],
-      "final_answer": "a = 3, d = 4"
-    },
-    {
-      "problem_id": "cbse_500_022",
-      "concept_id": 6,
-      "question_text": "Find the 10th term of the decreasing AP: 38, 33, 28, ...",
-      "required_concept_ids": [
-        5,
-        6,
-        7
-      ],
+      "problem_id": "seed_002",
+      "question_text": "Find the 10th term of the AP: 21, 18, 15, ...",
+      "primary_concept_id": 6,
+      "required_concept_ids": [5, 6, 7],
       "estimated_difficulty": -0.2,
       "gold_steps": [
-        "d = -5, a_10 = 38 + 9*(-5) = -7"
-      ],
-      "final_answer": "a_10 = -7"
+        "a = 21",
+        "d = 18 - 21 = -3",
+        "a_10 = 21 + (10 - 1)*(-3) = -6"
+      ]
     },
     {
-      "problem_id": "cbse_500_023",
-      "concept_id": 7,
-      "question_text": "Find the 12th term of the AP whose first term is 2 and common difference is 3.",
-      "required_concept_ids": [
-        5,
-        7
-      ],
-      "estimated_difficulty": 0,
+      "problem_id": "seed_003",
+      "question_text": "Find the coordinates of the point which divides the join of (-1, 7) and (4, -3) in the ratio 2:3.",
+      "primary_concept_id": 12,
+      "required_concept_ids": [12],
+      "estimated_difficulty": 0.2,
       "gold_steps": [
-        "a_12 = 2 + (12 - 1)*3 = 35"
-      ],
-      "final_answer": "a_12 = 35"
-    },
-    {
-      "problem_id": "cbse_500_024",
-      "concept_id": 8,
-      "question_text": "Which term of the AP 5, 8, 11, ... is 44?",
-      "required_concept_ids": [
-        5,
-        7,
-        8
-      ],
-      "estimated_difficulty": 0.3,
-      "gold_steps": [
-        "n - 1 = (44 - 5) / 3 = 13 => n = 14"
-      ],
-      "final_answer": "n = 14"
-    },
-    {
-      "problem_id": "cbse_500_025",
-      "concept_id": 9,
-      "question_text": "Find the sum of the first 10 terms of the AP where a = 5 and d = 3.",
-      "required_concept_ids": [
-        5,
-        7,
-        9
-      ],
-      "estimated_difficulty": 0.5,
-      "gold_steps": [
-        "S_10 = (10/2)*(2*5 + (10 - 1)*3) = 185"
-      ],
-      "final_answer": "S_10 = 185"
-    },
-    {
-      "problem_id": "cbse_500_026",
-      "concept_id": 10,
-      "question_text": "Find the distance between points A(4, 7) and B(-12, 7).",
-      "required_concept_ids": [
-        10
-      ],
-      "estimated_difficulty": -0.2,
-      "gold_steps": [
-        "d = sqrt((-12 - 4)**2 + 0) = 16"
-      ],
-      "final_answer": "Distance = 16"
-    },
-    {
-      "problem_id": "cbse_500_027",
-      "concept_id": 11,
-      "question_text": "Check if points A(1, 2), B(3, 8), and C(5, 20) are collinear.",
-      "required_concept_ids": [
-        10,
-        11
-      ],
-      "estimated_difficulty": 0.4,
-      "gold_steps": [
-        "Slope AB != Slope BC, or AB + BC != AC, so not collinear"
-      ],
-      "final_answer": "Not collinear"
-    },
-    {
-      "problem_id": "cbse_500_028",
-      "concept_id": 12,
-      "question_text": "Find the x-coordinate of the point dividing the join of (6, 2) and (13, 8) in the ratio 3:5.",
-      "required_concept_ids": [
-        12
-      ],
-      "estimated_difficulty": 0.3,
-      "gold_steps": [
-        "x = (3*13 + 5*6) / (3 + 5)"
-      ],
-      "final_answer": "x = 8.62"
-    },
-    {
-      "problem_id": "cbse_500_029",
-      "concept_id": 13,
-      "question_text": "In what ratio does the point P(10, 4) divide the line segment joining A(6, 2) and B(18, 6)?",
-      "required_concept_ids": [
-        12,
-        13
-      ],
-      "estimated_difficulty": 0.6,
-      "gold_steps": [
-        "Using k:1 ratio, (k*(x2) + 1*(x1))/(k + 1) = x_p => k = 1/2 (ratio 1:2)"
-      ],
-      "final_answer": "1:2"
-    },
-    {
-      "problem_id": "cbse_500_030",
-      "concept_id": 14,
-      "question_text": "Find the midpoint of the line segment joining A(2, 6) and B(14, 11).",
-      "required_concept_ids": [
-        10,
-        14
-      ],
-      "estimated_difficulty": -0.4,
-      "gold_steps": [
-        "Midpoint = ((2 + 14)/2, (6 + 11)/2) = (8.0, 8.5)"
-      ],
-      "final_answer": "(8.0, 8.5)"
-    },
-    {
-      "problem_id": "cbse_500_031",
-      "concept_id": 0,
-      "question_text": "Write the quadratic equation 9x^2 = 9x - 5 in standard form ax^2 + bx + c = 0 and identify a, b, and c.",
-      "required_concept_ids": [
-        0
-      ],
-      "estimated_difficulty": -0.6,
-      "gold_steps": [
-        "9*x**2 - 9*x + 5 = 0 (a=9, b=-9, c=5)"
-      ],
-      "final_answer": "a = 9, b = -9, c = 5"
-    },
-    {
-      "problem_id": "cbse_500_032",
-      "concept_id": 1,
-      "question_text": "Find the roots of x^2 - 14x + 49 = 0 by splitting the middle term.",
-      "required_concept_ids": [
-        0,
-        1
-      ],
-      "estimated_difficulty": -0.3,
-      "gold_steps": [
-        "x**2 - 7*x - 7*x + 49 = 0"
-      ],
-      "final_answer": "x = 7, 7"
-    },
-    {
-      "problem_id": "cbse_500_033",
-      "concept_id": 2,
-      "question_text": "Solve (x - 6)(x + 6) = 0 to find the roots of the quadratic equation.",
-      "required_concept_ids": [
-        0,
-        1,
-        2
-      ],
-      "estimated_difficulty": -0.1,
-      "gold_steps": [
-        "x = 6 or x = -6"
-      ],
-      "final_answer": "x = 6, -6"
-    },
-    {
-      "problem_id": "cbse_500_034",
-      "concept_id": 3,
-      "question_text": "Find the discriminant D = b^2 - 4ac of the equation x^2 - 6x + 8 = 0.",
-      "required_concept_ids": [
-        0,
-        3
-      ],
-      "estimated_difficulty": 0.1,
-      "gold_steps": [
-        "D = (-6)**2 - 4*1*8 = 4"
-      ],
-      "final_answer": "D = 4"
-    },
-    {
-      "problem_id": "cbse_500_035",
-      "concept_id": 4,
-      "question_text": "Apply the quadratic formula to solve x^2 - 4x + 3 = 0.",
-      "required_concept_ids": [
-        0,
-        3,
-        4
-      ],
-      "estimated_difficulty": 0.4,
-      "gold_steps": [
-        "x = (-(-4) +/- sqrt(4)) / 2 = 3 or 1"
-      ],
-      "final_answer": "x = 3, 1"
-    },
-    {
-      "problem_id": "cbse_500_036",
-      "concept_id": 5,
-      "question_text": "For the AP: 9, 14, 19, ..., write the first term a and common difference d.",
-      "required_concept_ids": [
-        5
-      ],
-      "estimated_difficulty": -0.7,
-      "gold_steps": [
-        "a = 9, d = 14 - 9 = 5"
-      ],
-      "final_answer": "a = 9, d = 5"
-    },
-    {
-      "problem_id": "cbse_500_037",
-      "concept_id": 6,
-      "question_text": "Find the 10th term of the decreasing AP: 24, 18, 12, ...",
-      "required_concept_ids": [
-        5,
-        6,
-        7
-      ],
-      "estimated_difficulty": -0.2,
-      "gold_steps": [
-        "d = -6, a_10 = 24 + 9*(-6) = -30"
-      ],
-      "final_answer": "a_10 = -30"
-    },
-    {
-      "problem_id": "cbse_500_038",
-      "concept_id": 7,
-      "question_text": "Find the 10th term of the AP whose first term is 2 and common difference is 2.",
-      "required_concept_ids": [
-        5,
-        7
-      ],
-      "estimated_difficulty": 0,
-      "gold_steps": [
-        "a_10 = 2 + (10 - 1)*2 = 20"
-      ],
-      "final_answer": "a_10 = 20"
-    },
-    {
-      "problem_id": "cbse_500_039",
-      "concept_id": 8,
-      "question_text": "Which term of the AP 5, 11, 17, ... is 59?",
-      "required_concept_ids": [
-        5,
-        7,
-        8
-      ],
-      "estimated_difficulty": 0.3,
-      "gold_steps": [
-        "n - 1 = (59 - 5) / 6 = 9 => n = 10"
-      ],
-      "final_answer": "n = 10"
-    },
-    {
-      "problem_id": "cbse_500_040",
-      "concept_id": 9,
-      "question_text": "Find the sum of the first 8 terms of the AP where a = 3 and d = 4.",
-      "required_concept_ids": [
-        5,
-        7,
-        9
-      ],
-      "estimated_difficulty": 0.5,
-      "gold_steps": [
-        "S_8 = (8/2)*(2*3 + (8 - 1)*4) = 136"
-      ],
-      "final_answer": "S_8 = 136"
-    },
-    {
-      "problem_id": "cbse_500_041",
-      "concept_id": 10,
-      "question_text": "Find the distance between points A(4, 7) and B(-9, 7).",
-      "required_concept_ids": [
-        10
-      ],
-      "estimated_difficulty": -0.2,
-      "gold_steps": [
-        "d = sqrt((-9 - 4)**2 + 0) = 13"
-      ],
-      "final_answer": "Distance = 13"
-    },
-    {
-      "problem_id": "cbse_500_042",
-      "concept_id": 11,
-      "question_text": "Check if points A(1, 2), B(3, 7), and C(5, 17) are collinear.",
-      "required_concept_ids": [
-        10,
-        11
-      ],
-      "estimated_difficulty": 0.4,
-      "gold_steps": [
-        "Slope AB != Slope BC, or AB + BC != AC, so not collinear"
-      ],
-      "final_answer": "Not collinear"
-    },
-    {
-      "problem_id": "cbse_500_043",
-      "concept_id": 12,
-      "question_text": "Find the x-coordinate of the point dividing the join of (1, 2) and (15, 8) in the ratio 2:5.",
-      "required_concept_ids": [
-        12
-      ],
-      "estimated_difficulty": 0.3,
-      "gold_steps": [
-        "x = (2*15 + 5*1) / (2 + 5)"
-      ],
-      "final_answer": "x = 5.00"
-    },
-    {
-      "problem_id": "cbse_500_044",
-      "concept_id": 13,
-      "question_text": "In what ratio does the point P(7, 4) divide the line segment joining A(3, 2) and B(15, 6)?",
-      "required_concept_ids": [
-        12,
-        13
-      ],
-      "estimated_difficulty": 0.6,
-      "gold_steps": [
-        "Using k:1 ratio, (k*(x2) + 1*(x1))/(k + 1) = x_p => k = 1/2 (ratio 1:2)"
-      ],
-      "final_answer": "1:2"
-    },
-    {
-      "problem_id": "cbse_500_045",
-      "concept_id": 14,
-      "question_text": "Find the midpoint of the line segment joining A(1, 8) and B(15, 12).",
-      "required_concept_ids": [
-        10,
-        14
-      ],
-      "estimated_difficulty": -0.4,
-      "gold_steps": [
-        "Midpoint = ((1 + 15)/2, (8 + 12)/2) = (8.0, 10.0)"
-      ],
-      "final_answer": "(8.0, 10.0)"
-    },
-    {
-      "problem_id": "cbse_500_046",
-      "concept_id": 0,
-      "question_text": "Write the quadratic equation 6x^2 = 4x - 5 in standard form ax^2 + bx + c = 0 and identify a, b, and c.",
-      "required_concept_ids": [
-        0
-      ],
-      "estimated_difficulty": -0.6,
-      "gold_steps": [
-        "6*x**2 - 4*x + 5 = 0 (a=6, b=-4, c=5)"
-      ],
-      "final_answer": "a = 6, b = -4, c = 5"
-    },
-    {
-      "problem_id": "cbse_500_047",
-      "concept_id": 1,
-      "question_text": "Find the roots of x^2 - 11x + 30 = 0 by splitting the middle term.",
-      "required_concept_ids": [
-        0,
-        1
-      ],
-      "estimated_difficulty": -0.3,
-      "gold_steps": [
-        "x**2 - 6*x - 5*x + 30 = 0"
-      ],
-      "final_answer": "x = 6, 5"
-    },
-    {
-      "problem_id": "cbse_500_048",
-      "concept_id": 2,
-      "question_text": "Solve (x - 3)(x + 4) = 0 to find the roots of the quadratic equation.",
-      "required_concept_ids": [
-        0,
-        1,
-        2
-      ],
-      "estimated_difficulty": -0.1,
-      "gold_steps": [
-        "x = 3 or x = -4"
-      ],
-      "final_answer": "x = 3, -4"
-    },
-    {
-      "problem_id": "cbse_500_049",
-      "concept_id": 3,
-      "question_text": "Find the discriminant D = b^2 - 4ac of the equation x^2 - 12x + 8 = 0.",
-      "required_concept_ids": [
-        0,
-        3
-      ],
-      "estimated_difficulty": 0.1,
-      "gold_steps": [
-        "D = (-12)**2 - 4*1*8 = 112"
-      ],
-      "final_answer": "D = 112"
-    },
-    {
-      "problem_id": "cbse_500_050",
-      "concept_id": 4,
-      "question_text": "Apply the quadratic formula to solve x^2 - 8x + 15 = 0.",
-      "required_concept_ids": [
-        0,
-        3,
-        4
-      ],
-      "estimated_difficulty": 0.4,
-      "gold_steps": [
-        "x = (-(-8) +/- sqrt(4)) / 2 = 5 or 3"
-      ],
-      "final_answer": "x = 5, 3"
+        "x = (2*4 + 3*(-1))/(2 + 3) = 1",
+        "y = (2*(-3) + 3*7)/(2 + 3) = 3"
+      ]
     }
   ]
 }
