@@ -1,13 +1,13 @@
 # Baselines: next-step prediction, concept level
 
-| Model | Synthetic AUC | Synthetic ACC | Synthetic F1 | Synthetic RMSE |
-|---|---|---|---|---|
-| BKT | 0.6015 ± 0.0045 | 0.5785 ± 0.0036 | 0.5547 ± 0.0103 | 0.4921 ± 0.0008 |
-| DKT | 0.6335 ± 0.0094 | 0.6053 ± 0.0085 | 0.6030 ± 0.0153 | 0.4865 ± 0.0018 |
-| DKVMN | 0.6388 ± 0.0052 | 0.6036 ± 0.0043 | 0.5969 ± 0.0135 | 0.4855 ± 0.0013 |
-| SAKT | 0.6356 ± 0.0078 | 0.6022 ± 0.0068 | 0.5880 ± 0.0185 | 0.4861 ± 0.0019 |
-| AKT | 0.6385 ± 0.0071 | 0.6011 ± 0.0064 | 0.5994 ± 0.0094 | 0.4851 ± 0.0015 |
-| GlassKT | **0.6640 ± 0.0066** | **0.6189 ± 0.0076** | **0.6152 ± 0.0115** | **0.4805 ± 0.0019** |
+| Model | Synthetic AUC | Synthetic ACC | Synthetic F1 | Synthetic RMSE | ASSIST2009 AUC | ASSIST2009 ACC | ASSIST2009 F1 | ASSIST2009 RMSE |
+|---|---|---|---|---|---|---|---|---|
+| BKT | 0.6015 ± 0.0045 | 0.5785 ± 0.0036 | 0.5547 ± 0.0103 | 0.4921 ± 0.0008 | 0.7153 ± 0.0002 | 0.7043 ± 0.0003 | 0.7947 ± 0.0003 | 0.4447 ± 0.0001 |
+| DKT | 0.6335 ± 0.0094 | 0.6053 ± 0.0085 | 0.6030 ± 0.0153 | 0.4865 ± 0.0018 | **0.8231 ± 0.0007** | **0.7668 ± 0.0015** | **0.8315 ± 0.0012** | **0.3968 ± 0.0004** |
+| DKVMN | 0.6388 ± 0.0052 | 0.6036 ± 0.0043 | 0.5969 ± 0.0135 | 0.4855 ± 0.0013 | 0.8145 ± 0.0007 | 0.7613 ± 0.0008 | 0.8284 ± 0.0014 | 0.4012 ± 0.0005 |
+| SAKT | 0.6356 ± 0.0078 | 0.6022 ± 0.0068 | 0.5880 ± 0.0185 | 0.4861 ± 0.0019 | 0.7520 ± 0.0020 | 0.7215 ± 0.0016 | 0.8040 ± 0.0016 | 0.4324 ± 0.0011 |
+| AKT | 0.6385 ± 0.0071 | 0.6011 ± 0.0064 | 0.5994 ± 0.0094 | 0.4851 ± 0.0015 | 0.8155 ± 0.0010 | 0.7622 ± 0.0006 | 0.8300 ± 0.0005 | 0.4013 ± 0.0005 |
+| GlassKT | **0.6640 ± 0.0066** | **0.6189 ± 0.0076** | **0.6152 ± 0.0115** | **0.4805 ± 0.0019** | 0.7548 ± 0.0007 | 0.7234 ± 0.0012 | 0.8005 ± 0.0017 | 0.4309 ± 0.0002 |
 
 Mean ± sample standard deviation over folds; the best mean in each column is bold (highest AUC, ACC, F1; lowest RMSE).
 Every model ran with its defaults and nothing was tuned. In each dataset all models score the same targets.
@@ -22,3 +22,14 @@ What the models see differs, as their published forms do:
 - AKT runs at pyKT's default learning rate, 1e-5, which may leave it undertrained on a dataset this small.
 
 See ml/glasskt/README.md.
+
+## Test AUC without the repeat rows of multi-skill questions
+
+| Model | ASSIST2009 |
+|---|---|
+| BKT | 0.7167 |
+| DKT | 0.7536 |
+| DKVMN | 0.7462 |
+| SAKT | 0.7280 |
+| AKT | 0.7456 |
+| GlassKT | 0.7562 |
