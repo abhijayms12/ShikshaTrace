@@ -41,6 +41,17 @@ are recorded per row in `results/baselines.csv` (`hyperparams_json`).
 | `results/baselines_table.md` | the paper-ready table, best per column in bold |
 | `figures/baselines_auc.png` | grouped bars of AUC with std error bars |
 
+Results so far (`results/baselines_table.md`): synthetic and **ASSIST2009 are complete (6 models x 5 folds)**; **ASSIST2017 has not been
+run yet** (it needs the access-approved CSV; see below). ASSIST2009 was run partly on the Mac (fold 0: CPU and Apple MPS) and partly on
+a Colab T4 (folds 1 to 4, CUDA); the metrics do not move with the device (fold-to-fold std at most 0.002 AUC).
+
+ASSIST2009 test AUC, mean over 5 folds: DKT 0.8231, AKT 0.8155, DKVMN 0.8145, GlassKT 0.7548, SAKT 0.7520, BKT 0.7153. Read it with the
+second table in `baselines_table.md`: 9,448 of the 61,716 scored targets (15%) are repeat rows of multi-skill questions, where a pyKT
+model can read the same question's answer from the row before it. Without those rows the AUCs are GlassKT 0.7562, DKT 0.7536, DKVMN 0.7462,
+AKT 0.7456, SAKT 0.7280, BKT 0.7167: DKT, DKVMN and AKT lose about 0.07 AUC, SAKT 0.024, GlassKT and BKT do not move. On the full target set the pyKT
+models lead; on the targets none of them can shortcut, GlassKT is first by a margin (0.0026 over DKT) that is larger than the fold std
+(at most 0.002) but small, so treat it as parity with DKT. No model was tuned. The pyKT cross-check agrees with our scorer to 5e-7 AUC on every pyKT run.
+
 How each model is run:
 
 | model | where it comes from | defaults |
