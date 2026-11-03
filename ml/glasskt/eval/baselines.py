@@ -1,14 +1,14 @@
 """The handbook metrics table: BKT, DKT, DKVMN, SAKT, AKT and GlassKT on synthetic and ASSISTments data.
 
     python eval/baselines.py synth  [--data data/synth_15c.csv] [--folds data/folds.json] [--models ...] [--fold 0 1 2 3 4]
-    python eval/baselines.py assist --dataset assist2009 --raw data/raw/assist2009/skill_builder_data_corrected_collapsed.csv \\
-                                    [--work-dir results/tmp/assist2009] [--subsample 0.02] [--fold 0] [--epochs 1]
     python eval/baselines.py report [--results results/baselines.csv]
+    python scripts/run_assist_baselines.py --dataset assist2009     # the ASSISTments rows (see that script)
 
-`synth` and `assist` append one row per (dataset, model, fold) to results/baselines.csv as soon as it finishes
-and skip rows that already exist, so an interrupted run resumes. Nothing is tuned: every model runs with its
-defaults (recorded in the hyperparams_json column). `report` writes results/baselines_summary.csv (mean and
-sample standard deviation over folds), results/baselines_table.md and figures/baselines_auc.png.
+`synth` appends one row per (dataset, model, fold) to results/baselines.csv as soon as it finishes and skips
+rows that exist, so an interrupted run resumes; the ASSISTments rows come from scripts/run_assist_baselines.py.
+Nothing is tuned: every model runs with its defaults (recorded in the hyperparams_json column). `report` writes
+results/baselines_summary.csv (mean and sample standard deviation over folds), results/baselines_table.md and
+figures/baselines_auc.png.
 
 Evaluation is at the concept level. Synthetic: every verified step after a student's first. ASSISTments: every row of
 pyKT's expanded sequences except those of a chunk's first question. All models in a dataset score the same targets
@@ -67,26 +67,6 @@ def cmd_synth(a) -> None:
             targets.add((result["scoring"]["n_targets"], result["scoring"]["n_positive"]))
             if len(targets) > 1:
                 raise ValueError(f"fold {fold}: the models scored different targets (n_targets, n_positive): {sorted(targets)}")
-
-
-def cmd_assist(a) -> None:
-    from glasskt import pykt_adapter as pa
-
-    work = Path(a.work_dir or f"results/tmp/{a.dataset}")
-    config_path = pa.preprocess_assist(a.dataset, a.raw, work, a.subsample)
-    cfg = pa.load_config(config_path, a.dataset)
-    log(f"{a.dataset}: {cfg['num_c']} concepts, {cfg['num_q']} questions, folds {cfg['folds']}, maxlen {cfg['maxlen']}")
-    done = done_keys(a.out)
-    for fold in a.fold:
-        todo = [m for m in a.models if (a.dataset, m, fold) not in done]
-        for model in todo:
-            if model == "bkt":
-                result = pa.run_bkt(config_path, a.dataset, fold)
-            elif model == "glasskt":
-                result = pa.run_glasskt_on_pykt(cfg, fold, device=a.device, epochs=a.epochs)
-            else:
-                result = pa.run_pykt_model(model, config_path, a.dataset, fold, work, a.epochs)
-            record(a.out, a.dataset, model, fold, result)
 
 
 # ---- report ---------------------------------------------------------------------------------------------------------------------
@@ -232,30 +212,24 @@ def cmd_report(a) -> None:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("synth", "assist"):
-        p = sub.add_parser(name)
-        p.add_argument("--models", nargs="+", default=list(MODELS), choices=MODELS)
-        p.add_argument("--fold", nargs="+", type=int, default=[0, 1, 2, 3, 4])
-        p.add_argument("--out", default=DEFAULT_OUT)
-        p.add_argument("--epochs", type=int, default=None, help="cap on training epochs (default: each model's own default)")
-        p.add_argument("--device", default="cpu", help="device for the models trained with our loop (cpu, cuda)")
-        p.add_argument("--work-dir", default="results/tmp/baselines" if name == "synth" else None)
-    s = sub.choices["synth"]
+    s = sub.add_parser("synth")
+    s.add_argument("--models", nargs="+", default=list(MODELS), choices=MODELS)
+    s.add_argument("--fold", nargs="+", type=int, default=[0, 1, 2, 3, 4])
+    s.add_argument("--out", default=DEFAULT_OUT)
+    s.add_argument("--epochs", type=int, default=None, help="cap on training epochs (default: each model's own default)")
+    s.add_argument("--device", default="cpu", help="device for the models trained with our loop (cpu, cuda)")
+    s.add_argument("--work-dir", default="results/tmp/baselines")
     s.add_argument("--data", default="data/synth_15c.csv")
     s.add_argument("--folds", default="data/folds.json")
-    s = sub.choices["assist"]
-    s.add_argument("--dataset", required=True, choices=["assist2009", "assist2017"])
-    s.add_argument("--raw", required=True, help="the raw CSV (data/raw/<dataset>/..., gitignored)")
-    s.add_argument("--subsample", type=float, default=None, help="keep this fraction of the users (smoke tests only)")
     r = sub.add_parser("report")
     r.add_argument("--results", default="results/baselines.csv")
     r.add_argument("--summary", default="results/baselines_summary.csv")
     r.add_argument("--table", default="results/baselines_table.md")
     r.add_argument("--figure", default="figures/baselines_auc.png")
     a = ap.parse_args(argv)
-    if a.cmd != "report" and a.out == DEFAULT_OUT and (a.epochs or getattr(a, "subsample", None)):
-        ap.error(f"--epochs and --subsample are for test runs: pass an --out other than {DEFAULT_OUT}")
-    {"synth": cmd_synth, "assist": cmd_assist, "report": cmd_report}[a.cmd](a)
+    if a.cmd == "synth" and a.out == DEFAULT_OUT and a.epochs:
+        ap.error(f"--epochs is for test runs: pass an --out other than {DEFAULT_OUT}")
+    {"synth": cmd_synth, "report": cmd_report}[a.cmd](a)
 
 
 if __name__ == "__main__":

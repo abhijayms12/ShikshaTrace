@@ -24,7 +24,7 @@ from .model import GlassKT, History
 from .train import (MAX_LEN, STRIDE, Windows, classification_metrics, fit, load_sequences, make_windows, predict_windows,
                     seed_everything)
 
-RESULT_FIELDS = ["dataset", "model", "fold", "auc", "acc", "f1", "rmse", "params", "train_seconds", "hyperparams_json"]
+RESULT_FIELDS = ["dataset", "model", "fold", "auc", "auc_pykt", "acc", "f1", "rmse", "params", "train_seconds", "hyperparams_json"]
 MODELS = ("bkt", "dkt", "dkvmn", "sakt", "akt", "glasskt")
 DISPLAY = {"bkt": "BKT", "dkt": "DKT", "dkvmn": "DKVMN", "sakt": "SAKT", "akt": "AKT", "glasskt": "GlassKT"}
 
@@ -108,6 +108,59 @@ def count_params(model: nn.Module) -> int:
     return int(sum(p.numel() for p in model.parameters()))
 
 
+# ---- index guards: nothing reaches an embedding table out of range -------------------------------------------------------
+def check_embedding_indices(idx: torch.Tensor, size: int, where: str) -> None:
+    """Raise a clear error unless 0 <= idx < size for every entry (a negative index is padding that was never masked)."""
+    if idx.numel() == 0:
+        return
+    lo, hi = int(idx.min()), int(idx.max())
+    if lo < 0 or hi >= size:
+        raise IndexError(f"{where}: embedding index out of range: min {lo}, max {hi}, table size {size} (valid 0..{size - 1})"
+                         + (f"; {int((idx < 0).sum())} negative (padding) entries" if lo < 0 else "")
+                         + (f"; {int((idx >= size).sum())} entries >= table size" if hi >= size else ""))
+
+
+class IndexGuard:
+    """Checks 0 <= index < table size before every nn.Embedding lookup in a model, on every forward pass, and keeps the
+    largest and smallest index each table has seen (`seen`: name -> [min, max, table size]) for the run log."""
+
+    def __init__(self, model: nn.Module, label: str = ""):
+        self.seen: dict[str, list[int]] = {}
+        self.handles = [m.register_forward_pre_hook(self._hook(label + (n or type(m).__name__)))
+                        for n, m in model.named_modules() if isinstance(m, nn.Embedding)]
+
+    def _hook(self, name: str):
+        def hook(module: nn.Embedding, args):
+            idx = args[0]
+            check_embedding_indices(idx, module.num_embeddings, name)
+            if idx.numel():
+                lo, hi = int(idx.min()), int(idx.max())
+                seen = self.seen.setdefault(name, [lo, hi, module.num_embeddings])
+                seen[0], seen[1] = min(seen[0], lo), max(seen[1], hi)
+        return hook
+
+    def remove(self) -> None:
+        for h in self.handles:
+            h.remove()
+
+    def report(self) -> str:
+        return "; ".join(f"{n}: indices {lo}..{hi} of table size {size}" for n, (lo, hi, size) in self.seen.items())
+
+
+def install_index_guards(model: nn.Module, label: str = "") -> IndexGuard:
+    return IndexGuard(model, label)
+
+
+def check_windows(w: Windows, num_concepts: int, where: str) -> None:
+    """The model inputs a window set feeds: one multi-hot column per concept, responses in {0, 1}, buckets inside the 8 steps buckets."""
+    if w.q.shape[-1] != num_concepts:
+        raise ValueError(f"{where}: windows have {w.q.shape[-1]} concept columns, the model expects {num_concepts}")
+    if len(w.y) and (w.y.min() < 0 or w.y.max() > 1):
+        raise ValueError(f"{where}: responses outside {{0, 1}}: min {w.y.min()}, max {w.y.max()}")
+    if len(w.y) and (w.bucket.min() < 0 or w.bucket.max() > 7):
+        raise ValueError(f"{where}: steps buckets outside 0..7: min {w.bucket.min()}, max {w.bucket.max()}")
+
+
 def metrics_row(p: np.ndarray, y: np.ndarray) -> dict:
     m = classification_metrics(np.asarray(p, dtype=np.float64), np.asarray(y))
     return {k: m[k] for k in ("auc", "acc", "f1", "rmse")}
@@ -154,8 +207,12 @@ def run_window_model(name: str, windows: dict, num_concepts: int = N_CONCEPTS, d
         model = GlassKT(num_concepts)
     else:
         raise ValueError(f"{name} is not trained with the shared loop")
+    for split, w in windows.items():
+        check_windows(w, num_concepts, f"{name} {split} windows")
+    guard = install_index_guards(model, f"{name}.")
     hyper_in = {"max_epochs": max_epochs} if max_epochs else None
     out = train_and_score(model, windows["train"], windows["val"], windows["test"], hyper_in, device=device, log=log, score=score)
+    out["index_ranges"] = guard.seen
     hyper = model.hyperparams() if hasattr(model, "hyperparams") else model.config()
     out["hyperparams"] = {**hyper, **TRAIN_DEFAULTS, **(hyper_in or {}), "num_concepts": num_concepts, "max_len": windows["train"].q.shape[1]}
     return out
@@ -174,8 +231,10 @@ def append_result(path: str | Path, dataset: str, model: str, fold: int, m: dict
     """Append one row (creating the file and header if needed). Written as soon as a run finishes, so a crash loses nothing."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
+    _migrate_header(p)
     new = not p.exists()
     row = {"dataset": dataset, "model": model, "fold": fold, **{k: round(float(m[k]), 6) for k in ("auc", "acc", "f1", "rmse")},
+           "auc_pykt": "" if m.get("auc_pykt") is None else round(float(m["auc_pykt"]), 6),
            "params": int(m["params"]), "train_seconds": round(float(m["train_seconds"]), 1),
            "hyperparams_json": json.dumps(hyper, sort_keys=True, default=_jsonable)}
     with p.open("a", newline="", encoding="utf-8") as f:
@@ -183,6 +242,21 @@ def append_result(path: str | Path, dataset: str, model: str, fold: int, m: dict
         if new:
             w.writeheader()
         w.writerow(row)
+
+
+def _migrate_header(p: Path) -> None:
+    """Rewrite a results file written before a column existed so every row has every column (the new cells are empty)."""
+    if not p.exists():
+        return
+    with p.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames == RESULT_FIELDS:
+            return
+        rows = list(reader)
+    with p.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=RESULT_FIELDS)
+        w.writeheader()
+        w.writerows({k: r.get(k, "") for k in RESULT_FIELDS} for r in rows)
 
 
 def _jsonable(x):

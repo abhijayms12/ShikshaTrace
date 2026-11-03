@@ -96,6 +96,49 @@ def test_results_file_is_appended_and_resumable(tmp_path):
     assert json.loads(df.loc[0, "hyperparams_json"]) == {"hidden": 64}
 
 
+def test_a_results_file_from_before_the_auc_pykt_column_is_migrated(tmp_path):
+    path = tmp_path / "old.csv"
+    old = [c for c in RESULT_FIELDS if c != "auc_pykt"]
+    pd.DataFrame([{"dataset": "synthetic", "model": "bkt", "fold": 0, "auc": 0.6, "acc": 0.5, "f1": 0.4, "rmse": 0.5, "params": 60,
+                   "train_seconds": 1.0, "hyperparams_json": "{}"}])[old].to_csv(path, index=False)
+    m = {"auc": 0.7, "acc": 0.6, "f1": 0.5, "rmse": 0.4, "params": 123, "train_seconds": 1.23, "auc_pykt": 0.700004}
+    append_result(path, "assist2009", "dkt", 0, m, {})
+    df = pd.read_csv(path)
+    assert list(df.columns) == RESULT_FIELDS and len(df) == 2
+    assert df.loc[0, "auc"] == 0.6 and pd.isna(df.loc[0, "auc_pykt"]) and df.loc[1, "auc_pykt"] == pytest.approx(0.700004)
+    assert done_keys(path) == {("synthetic", "bkt", 0), ("assist2009", "dkt", 0)}
+
+
+def test_the_index_guard_stops_an_out_of_range_lookup_with_a_clear_message():
+    from glasskt.baselines import check_embedding_indices, install_index_guards
+
+    model = torch.nn.Sequential(torch.nn.Embedding(10, 4))
+    guard = install_index_guards(model, "toy.")
+    model(torch.tensor([[0, 3, 9]]))
+    assert guard.seen == {"toy.0": [0, 9, 10]}
+    with pytest.raises(IndexError, match=r"toy\.0: embedding index out of range: min 1, max 10, table size 10 .*1 entries >= table size"):
+        model(torch.tensor([[1, 10]]))                       # one past the end: what a too-small num_c gives
+    with pytest.raises(IndexError, match=r"min -1, max 3.*1 negative \(padding\) entries"):
+        model(torch.tensor([[-1, 3]]))                       # padding that was never masked
+    check_embedding_indices(torch.empty(0, dtype=torch.long), 5, "empty")   # nothing to look up is fine
+    guard.remove()
+    with pytest.raises(IndexError):
+        model(torch.tensor([[10]]))                          # torch's own error once the guard is gone
+
+
+def test_window_models_refuse_windows_that_do_not_match_the_model(tmp_path):
+    from glasskt.baselines import check_windows
+
+    csv, folds = tiny_dataset(tmp_path)
+    w = synth_windows(csv, folds, 0)["test"]
+    check_windows(w, 15, "ok")
+    with pytest.raises(ValueError, match="15 concept columns, the model expects 12"):
+        check_windows(w, 12, "small num_c")
+    w.bucket[0, 0] = 9
+    with pytest.raises(ValueError, match="steps buckets outside 0..7"):
+        check_windows(w, 15, "bad bucket")
+
+
 def fake_results():
     rng = np.random.default_rng(0)
     rows = []

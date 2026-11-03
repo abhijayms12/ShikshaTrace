@@ -16,6 +16,10 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import re
+import runpy
+import shutil
 import sys
 import time
 import types
@@ -26,7 +30,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from .baselines import count_params, metrics_row, run_window_model
+from .baselines import check_embedding_indices, count_params, install_index_guards, metrics_row, run_window_model
 from .constants import SEED
 from .model import steps_bucket
 from .train import Seq, Windows, make_windows, seed_everything
@@ -39,6 +43,13 @@ PYKT_MODELS = {
     "sakt": {"learning_rate": 1e-3, "emb_size": 256, "num_attn_heads": 8, "dropout": 0.2, "num_en": 1},
     "akt": {"learning_rate": 1e-5, "d_model": 256, "n_blocks": 1, "dropout": 0.05, "d_ff": 256},
 }
+PYKT_VERSION = "0.0.38"
+VENDORED_PREDICT = Path(__file__).resolve().parents[2] / "vendor" / "pykt_wandb_predict.py"   # pyKT's examples/wandb_predict.py at v0.0.38
+AUC_TOLERANCE = 1e-3     # our scorer against pyKT's own: a bigger gap fails the run
+# The columns pyKT's ASSIST preprocessing reads; the copy it works on keeps only these (pyKT never looks at the others).
+PYKT_COLUMNS = {"assist2009": ["order_id", "user_id", "problem_id", "skill_id", "correct"],
+                "assist2017": ["studentId", "skill", "problemId", "startTime", "timeTaken", "correct"]}
+USER_COLUMN = {"assist2009": "user_id", "assist2017": "studentId"}
 BKT_DEFAULTS = {"library": "pyBKT", "num_fits": 1, "seed": SEED, "parallel": False, "model": "standard BKT (prior, learn, slip, guess), pyBKT defaults"}
 
 
@@ -63,12 +74,75 @@ def ensure_pykt() -> types.ModuleType:
 
 
 def _write_txt_plain_ids(write_txt):
-    """Under pandas 2, `groupby(["user_id"])` keys are 1-tuples, so pyKT writes the user id as `('123',)`. Write `123`."""
+    """Two pyKT output quirks. Under pandas 2, `groupby(["user_id"])` keys are 1-tuples, so pyKT writes the user id as
+    `('123',)`: write `123`. ASSIST2017's `timeTaken` is rounded to a float and written as `778000.0`, which pyKT's own
+    reader (`int("778000.0")`) rejects: write `778000`. The two time lists (timestamps, use times) are the last two fields."""
     def wrapped(path, rows):
         for row in rows:
             row[0][0] = row[0][0].strip("(),' ")
+            for k in (4, 5):
+                if len(row) > k:
+                    row[k] = [x[:-2] if x.endswith(".0") and x[:-2].lstrip("-").isdigit() else x for x in row[k]]
         return write_txt(path, rows)
     return wrapped
+
+
+def set_pykt_device(device: str) -> None:
+    """pyKT picks `cpu` or `cuda` once per module (`device = ...` at import). Point every loaded pyKT module at `device`
+    (cpu, cuda or mps) so its training and evaluation loops, which move batches with that global, follow."""
+    for name, module in list(sys.modules.items()):
+        if not (name == "pykt" or name.startswith("pykt.")):
+            continue
+        current = getattr(module, "device", None)
+        if isinstance(current, torch.device):   # train_model.py and akt.py hold a torch.device, the others a string
+            module.device = torch.device(device)
+        elif current in ("cpu", "cuda", "mps"):
+            module.device = device
+    _loss_for(device)
+
+
+def _loss_for(device: str) -> None:
+    """pyKT's `cal_loss` casts predictions and labels with `.double()`, which Apple's MPS cannot do. On MPS the same binary
+    cross-entropy is computed in float32 (the DKT, DKVMN, SAKT and AKT branches of `cal_loss`, and nothing else); on every other
+    device pyKT's own function is restored."""
+    import importlib
+
+    import torch.nn.functional as F
+
+    tm = importlib.import_module("pykt.models.train_model")   # `pykt.models.train_model` as an attribute is the function of that name
+    original = getattr(tm, "_cal_loss_original", None) or tm.cal_loss
+    tm._cal_loss_original = original
+    if device != "mps":
+        tm.cal_loss = original
+        return
+
+    def cal_loss_float32(model, ys, r, rshft, sm, preloss=()):
+        loss = F.binary_cross_entropy(torch.masked_select(ys[0], sm).float(), torch.masked_select(rshft, sm).float())
+        return loss + preloss[0] if model.model_name.startswith("akt") else loss
+
+    tm.cal_loss = cal_loss_float32
+
+
+def on_device(loader, device: str):
+    """The same loader (same dataset, batch size and order) with every batch moved to `device`. pyKT's loop never moves batches:
+    with CUDA its data loader builds CUDA tensors directly, which the CPU patch in `ensure_pykt` replaces; for MPS the batches are
+    moved here instead."""
+    from torch.utils.data import DataLoader
+    from torch.utils.data.dataloader import default_collate
+
+    def collate(batch):
+        return {k: v.to(device) for k, v in default_collate(batch).items()}
+
+    return DataLoader(loader.dataset, batch_size=loader.batch_size, shuffle=False, collate_fn=collate)
+
+
+def resolve_device(requested: str = "auto") -> str:
+    """auto: CUDA if present, else Apple's MPS if present, else CPU."""
+    if requested != "auto":
+        return requested
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
 
 
 # ---- our synthetic CSV -> pyKT sequence files -------------------------------------------------------------------------
@@ -131,21 +205,101 @@ def preprocess_assist(dataset: str, raw_csv, work_dir, subsample: float | None =
     work = Path(work_dir).resolve()
     work.mkdir(parents=True, exist_ok=True)
     configf = work / "data_config.json"
-    if (work / "test_sequences.csv").exists() and configf.exists() and configf.read_text().strip():
+    raw = Path(raw_csv)
+    if work in (raw.absolute().parent, raw.resolve().parent):
+        raise ValueError(f"work_dir {work} is the directory of the raw file: use a separate processed-data directory per dataset")
+    manifest = {"dataset": dataset, "raw_name": raw.name, "raw_bytes": raw.stat().st_size, "subsample": subsample, "seed": seed,
+                "maxlen": maxlen, "kfold": kfold, "pykt": PYKT_VERSION}
+    if _processed_matches(work, manifest):
         return configf
-    df = pd.read_csv(raw_csv, dtype=str, encoding="utf-8", encoding_errors="replace")
-    user = {"assist2009": "user_id", "assist2017": "studentId"}[dataset]
+    clear_processed(work, raw.name)   # never build on files from another run (a smoke run, other settings, a half-finished build)
+    df = pd.read_csv(raw, dtype=str, usecols=PYKT_COLUMNS[dataset], encoding="utf-8", encoding_errors="replace")
     if subsample:
-        users = df[user].drop_duplicates().sample(frac=subsample, random_state=seed)
-        df = df[df[user].isin(set(users))]
-    source = work / Path(raw_csv).name
+        users = df[USER_COLUMN[dataset]].drop_duplicates().sample(frac=subsample, random_state=seed)
+        df = df[df[USER_COLUMN[dataset]].isin(set(users))]
+    source = work / raw.name
     df.to_csv(source, index=False)
+    del df
     configf.write_text("")
     with contextlib.redirect_stdout(io.StringIO()) as log:
         dname, writef = process_raw_data(dataset, {dataset: str(source)})
         split_main(dname, writef, dataset, str(configf), min_seq_len=3, maxlen=maxlen, kfold=kfold)
     (work / "preprocess.log").write_text(log.getvalue())
+    manifest["index_report"] = index_report(configf, dataset)   # raises if the config's sizes do not cover the data
+    (work / MANIFEST).write_text(json.dumps(manifest, indent=2))
     return configf
+
+
+MANIFEST = "processed.json"
+_PRODUCED = ("data.txt", "keyid2idx.json", "train_valid.csv", "train_valid_sequences.csv", "test.csv", "test_sequences.csv",
+             "test_window_sequences.csv", "test_question_sequences.csv", "test_question_window_sequences.csv", "data_config.json",
+             "preprocess.log", MANIFEST)
+
+
+def clear_processed(work: Path, source_name: str | None = None) -> None:
+    """Delete what a previous preprocessing (or run) left in `work`: pyKT's output files, their .pkl caches, checkpoints and the
+    working copy of the raw CSV (`source_name`). Only those names; anything else in the directory is left alone."""
+    for name in (*_PRODUCED, *([source_name] if source_name else [])):
+        (work / name).unlink(missing_ok=True)
+    for f in work.glob("*.pkl"):
+        f.unlink()
+    for d in [*work.glob("ckpt_*"), *work.glob("pykt_eval_*")]:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def _processed_matches(work: Path, manifest: dict) -> bool:
+    """True only if `work` holds a finished preprocessing made with exactly these settings (same raw file, subsample, split, versions)."""
+    saved, config = work / MANIFEST, work / "data_config.json"
+    needed = (saved, config, work / "test_sequences.csv", work / "train_valid_sequences.csv")
+    if not all(f.exists() for f in needed) or not config.read_text().strip():
+        return False
+    old = json.loads(saved.read_text())
+    return all(old.get(k) == v for k, v in manifest.items())
+
+
+def purge_pykt_caches(dpath) -> int:
+    """Delete pyKT's `<file>_<folds>.pkl` caches. pyKT reuses them without comparing them with the CSV they came from, so a cache
+    from another run (a smoke run, a different split) silently feeds the wrong sequences. Rebuilding costs seconds."""
+    n = 0
+    for f in Path(dpath).glob("*.pkl"):
+        f.unlink()
+        n += 1
+    return n
+
+
+def _id_range(csv_path, column: str) -> tuple[int, int, int]:
+    """(smallest real id, largest id, padding entries) of a comma-separated id column of a pyKT sequence file."""
+    lo, hi, pad = 10 ** 9, -1, 0
+    for chunk in pd.read_csv(csv_path, usecols=[column], chunksize=20000):
+        vals = np.array(",".join(chunk[column].astype(str)).split(","), dtype=np.float64).astype(np.int64)
+        real = vals[vals != -1]
+        pad += int((vals == -1).sum())
+        if len(real):
+            lo, hi = min(lo, int(real.min())), max(hi, int(real.max()))
+    return lo, hi, pad
+
+
+def index_report(config_path, dataset: str) -> dict:
+    """Largest concept and question id in ALL the sequence files (train+valid, test, test windows) against `num_c` / `num_q` in
+    data_config.json. Raises if a real id would fall outside an embedding table sized from the config (ids must be 0..num - 1)."""
+    cfg = load_config(config_path, dataset)
+    dpath = Path(cfg["dpath"])
+    report: dict = {"num_c": cfg["num_c"], "num_q": cfg["num_q"], "files": {}}
+    for name in (cfg["train_valid_file"], cfg["test_file"], cfg.get("test_window_file", "")):
+        if not name or not (dpath / name).exists():
+            continue
+        entry = {}
+        for col, num in (("concepts", cfg["num_c"]), ("questions", cfg["num_q"])):
+            if col not in pd.read_csv(dpath / name, nrows=1).columns:
+                continue
+            lo, hi, pad = _id_range(dpath / name, col)
+            entry[col] = {"min": lo, "max": hi, "padding": pad}
+            if lo < 0 or hi >= num:
+                raise ValueError(f"{dataset}: {name} has {col} ids {lo}..{hi} but data_config.json says {'num_c' if col == 'concepts' else 'num_q'}"
+                                 f" = {num} (valid 0..{num - 1}). The config does not belong to these files (a smoke run's config?)")
+        report["files"][name] = entry
+    report["max_concept_id"] = max(e["concepts"]["max"] for e in report["files"].values() if "concepts" in e)
+    return report
 
 
 def load_config(config_path, dataset: str) -> dict:
@@ -227,20 +381,25 @@ class ScoredTargets:
     y: np.ndarray           # the labels of the targets
     repeat: np.ndarray      # the targets that repeat the previous row's question (is_repeat == 1)
     step_sizes: np.ndarray  # rows per merged step, over the merged steps a window scores
+    chunk_keep: list        # per sequence (chunk) in file order: `keep` over that chunk's scored rows
+    chunk_y: list           # per sequence: the labels of that chunk's scored rows (every row 1..n-1, kept or not)
 
 
 def scored_targets(csv_path, folds: set[int]) -> ScoredTargets:
     df = pd.read_csv(csv_path)
-    keep, y, repeat, sizes = [], [], [], []
+    keep, y, repeat, sizes, chunk_keep, chunk_y = [], [], [], [], [], []
     for _, row in df[df["fold"].isin(folds)].iterrows():
         steps = _chunk_steps(row)
         flags = [s >= 1 for s, (cs, _) in enumerate(steps) for _ in cs]
         keep.extend(flags[1:])
+        chunk_keep.append(np.array(flags[1:], dtype=bool))
+        chunk_y.append(np.array([r for cs, r in steps for _ in cs][1:], dtype=np.int64))
         for cs, r in steps[1:]:
             y.extend([r] * len(cs))
             repeat.extend(j > 0 for j in range(len(cs)))
             sizes.append(len(cs))
-    return ScoredTargets(np.array(keep, dtype=bool), np.array(y, dtype=np.int64), np.array(repeat, dtype=bool), np.array(sizes, dtype=np.int64))
+    return ScoredTargets(np.array(keep, dtype=bool), np.array(y, dtype=np.int64), np.array(repeat, dtype=bool), np.array(sizes, dtype=np.int64),
+                         chunk_keep, chunk_y)
 
 
 def _score(p: np.ndarray, y: np.ndarray, t: ScoredTargets) -> dict:
@@ -254,9 +413,38 @@ def _score(p: np.ndarray, y: np.ndarray, t: ScoredTargets) -> dict:
     return {**metrics_row(p, y), "scoring": scoring}
 
 
-def score_pykt_rows(p: np.ndarray, y: np.ndarray, t: ScoredTargets) -> dict:
-    """`p` and `y` cover every row pyKT scores."""
-    return _score(p[t.keep], y[t.keep], t)
+def score_pykt_parts(parts: list, t: ScoredTargets, who: str = "model") -> dict:
+    """Score predictions given sequence by sequence: `parts[i] = (predictions, labels)` of sequence i at the positions pyKT's batch
+    mask (`smasks`) selects, in test-file order. Each sequence is checked against its own rows of the test file (count and labels)
+    before anything is pooled, so a mismatch names the sequence instead of surfacing as a mask of the wrong length. Returns the
+    metrics on the shared targets, plus the AUC on every row pyKT scores (`scoring.auc_all_pykt_rows`) for the cross-check."""
+    if len(parts) != len(t.chunk_keep):
+        raise ValueError(f"{who}: predictions for {len(parts)} sequences but the test file has {len(t.chunk_keep)}. The loader and the CSV "
+                         "disagree (a stale cache, or a .pkl / data_config.json from another run?)")
+    ps, ys, p_all, y_all = [], [], [], []
+    for i, ((p, y), keep, y_file) in enumerate(zip(parts, t.chunk_keep, t.chunk_y)):
+        p, y = np.asarray(p, dtype=np.float64), np.asarray(y).astype(np.int64)
+        if p.shape != keep.shape or y.shape != keep.shape:
+            raise ValueError(f"{who}: sequence {i}: {p.shape[0]} predictions and {y.shape[0]} labels but the test file has {keep.shape[0]} "
+                             "scored rows (shape mismatch between the batch mask and the CSV)")
+        if not np.array_equal(y, y_file):
+            raise ValueError(f"{who}: sequence {i}: the labels pyKT's loader produced differ from the test file's responses")
+        ps.append(p[keep])
+        ys.append(y[keep])
+        p_all.append(p)
+        y_all.append(y)
+    out = _score(np.concatenate(ps), np.concatenate(ys), t)
+    out["scoring"]["auc_all_pykt_rows"] = round(metrics_row(np.concatenate(p_all), np.concatenate(y_all))["auc"], 6)
+    return out
+
+
+def score_pykt_rows(p: np.ndarray, y: np.ndarray, t: ScoredTargets, who: str = "model") -> dict:
+    """Flat variant (BKT): `p` and `y` cover every row pyKT scores, in file order. Split by sequence, then `score_pykt_parts`."""
+    sizes = np.array([len(k) for k in t.chunk_keep])
+    if len(p) != sizes.sum() or len(y) != sizes.sum():
+        raise ValueError(f"{who}: {len(p)} predictions and {len(y)} labels but the test file has {sizes.sum()} scored rows")
+    cuts = np.cumsum(sizes)[:-1]
+    return score_pykt_parts(list(zip(np.split(np.asarray(p), cuts), np.split(np.asarray(y), cuts))), t, who)
 
 
 def run_glasskt_on_pykt(config: dict, fold: int, device: str = "cpu", epochs: int | None = None) -> dict:
@@ -270,11 +458,12 @@ def run_glasskt_on_pykt(config: dict, fold: int, device: str = "cpu", epochs: in
 
 
 # ---- pyKT models --------------------------------------------------------------------------------------------------------------
-def pykt_predict(model, loader, name: str, device: str) -> tuple[np.ndarray, np.ndarray]:
-    """Scores of every position pyKT evaluates (`smasks`), as pyKT's `evaluate` computes them but keeping the predictions."""
+def pykt_predict(model, loader, name: str, device: str) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Predictions and labels at every position pyKT evaluates (`smasks`), as pyKT's `evaluate` computes them, kept sequence by
+    sequence: one (predictions, labels) per row of the loaded file, each cut with its own row of the same batch's mask."""
     from torch.nn.functional import one_hot
 
-    ps, ts = [], []
+    parts = []
     model.eval()
     with torch.no_grad():
         for data in loader:
@@ -292,30 +481,99 @@ def pykt_predict(model, loader, name: str, device: str) -> tuple[np.ndarray, np.
                 y = model(cc.long(), cr.long(), cq.long())[0][:, 1:]
             else:
                 raise ValueError(name)
-            ps.append(torch.masked_select(y, sm).cpu().numpy())
-            ts.append(torch.masked_select(rshft, sm).cpu().numpy())
-    return np.concatenate(ps), np.concatenate(ts)
+            y_np, t_np, sm_np = y.cpu().numpy(), rshft.cpu().numpy(), sm.cpu().numpy().astype(bool)
+            parts.extend((y_np[i][sm_np[i]], t_np[i][sm_np[i]]) for i in range(len(sm_np)))
+    return parts
 
 
-def run_pykt_model(name: str, config_path, dataset: str, fold: int, work_dir, epochs: int | None = None, seed: int = SEED) -> dict:
+class CrossCheckError(AssertionError):
+    """Our scorer and pyKT's own `wandb_predict.py` disagree about a checkpoint's test AUC."""
+
+
+def pykt_reference_auc(name: str, ckpt: Path, cfg: dict, dataset: str, fold: int, model_config: dict, work: Path) -> dict:
+    """Run pyKT's own prediction script (`vendor/pykt_wandb_predict.py`, `--use_wandb 0`) on a trained checkpoint.
+
+    The script reads `../configs/{wandb,data_config}.json` and `<save_dir>/config.json`; they are written into a temporary directory
+    here, the script itself is not edited. Two things in the data config differ from the training one, both to keep the check cheap:
+    the question-level files are dropped and the test-window file is pointed at the plain test file (the sliding-window file
+    of ASSIST2017 has 115k rows). Returns pyKT's `testauc`, `testacc` and the number of scored rows it printed."""
+    ensure_pykt()
+    set_pykt_device("cpu")
+    root = work / f"pykt_eval_{dataset}_{name}_{fold}"
+    shutil.rmtree(root, ignore_errors=True)
+    (root / "configs").mkdir(parents=True)
+    (root / "examples").mkdir()
+    data_cfg = {k: v for k, v in cfg.items() if k not in ("test_question_file", "test_question_window_file")}
+    data_cfg["test_window_file"] = data_cfg["test_file"]
+    (root / "configs" / "data_config.json").write_text(json.dumps({dataset: data_cfg}))
+    (root / "configs" / "wandb.json").write_text(json.dumps({"api_key": ""}))
+    (ckpt / "config.json").write_text(json.dumps({"model_config": model_config, "data_config": data_cfg, "train_config": {"seq_len": cfg["maxlen"]},
+                                                  "params": {"model_name": name, "dataset_name": dataset, "emb_type": "qid", "fold": fold}}))
+    argv, cwd, buf = sys.argv, Path.cwd(), io.StringIO()
+    sys.argv = [str(VENDORED_PREDICT), "--save_dir", str(ckpt), "--use_wandb", "0", "--bz", str(PYKT_TRAIN["batch_size"])]
+    os.chdir(root / "examples")
+    try:
+        with contextlib.redirect_stdout(buf):
+            runpy.run_path(str(VENDORED_PREDICT), run_name="__main__")
+    finally:
+        os.chdir(cwd)
+        sys.argv = argv
+    out = buf.getvalue()
+    (ckpt / "wandb_predict.log").write_text(out)
+    hit, shape = re.search(r"testauc: ([0-9.eE+-]+), testacc: ([0-9.eE+-]+)", out), re.search(r"ts\.shape: \((\d+),\)", out)
+    if not hit or not shape:
+        raise CrossCheckError(f"could not read pyKT's AUC from its wandb_predict output (see {ckpt / 'wandb_predict.log'})")
+    for f in ckpt.glob("*_predictions.txt"):
+        f.unlink()   # one line per sequence; not needed once the AUC is read
+    shutil.rmtree(root, ignore_errors=True)
+    return {"auc_pykt": float(hit.group(1)), "acc_pykt": float(hit.group(2)), "n_rows_pykt": int(shape.group(1))}
+
+
+def check_loaders(cfg: dict, fold: int, train_loader, valid_loader, test_loader) -> None:
+    """Each loader must hold exactly the rows of its CSV: a mismatch means pyKT read a stale cache or another run's files."""
+    dpath = Path(cfg["dpath"])
+    tv = pd.read_csv(dpath / cfg["train_valid_file"], usecols=["fold"])["fold"]
+    test_rows = len(pd.read_csv(dpath / cfg["test_file"], usecols=["fold"]))
+    expected = {"train": int((tv.isin(set(cfg["folds"]) - {fold})).sum()), "valid": int((tv == fold).sum()), "test": test_rows}
+    for what, loader in (("train", train_loader), ("valid", valid_loader), ("test", test_loader)):
+        if len(loader.dataset) != expected[what]:
+            raise ValueError(f"pyKT's {what} loader holds {len(loader.dataset)} sequences but {dpath} has {expected[what]} for fold {fold}: "
+                             "stale cache or a data_config.json from another run")
+
+
+def run_pykt_model(name: str, config_path, dataset: str, fold: int, work_dir, epochs: int | None = None, seed: int = SEED,
+                   device: str = "cpu", crosscheck: bool = True) -> dict:
     """Train one pyKT model with pyKT's defaults and its own loop (early stopping, patience 10, best validation AUC),
-    then score the held-out test sequences. `fold` is the pyKT fold used as validation."""
+    then score the held-out test sequences. `fold` is the pyKT fold used as validation.
+
+    Training runs on `device` (cpu, cuda or mps); the test predictions are made on the CPU, so the scorer and pyKT's own
+    `wandb_predict.py` evaluate the same weights the same way. Before anything is built the pyKT caches are deleted and the
+    data config is checked against the data; every embedding lookup is range-checked; after scoring, our AUC on all the rows pyKT
+    scores is compared with pyKT's own (`AUC_TOLERANCE`), and so is the AUC on the shared targets. A mismatch raises."""
     ensure_pykt()
     from pykt.datasets.init_dataset import init_dataset4train
     from pykt.models.init_model import init_model
     from pykt.models.train_model import train_model
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
     all_config = json.loads(Path(config_path).read_text())
     cfg = all_config[dataset]
+    dpath = Path(cfg["dpath"])
+    purge_pykt_caches(dpath)
+    saved = dpath / MANIFEST
+    report = json.loads(saved.read_text())["index_report"] if saved.exists() else index_report(config_path, dataset)
     hyper = dict(PYKT_MODELS[name])
     lr = hyper.pop("learning_rate")
     model_config = dict(hyper)
     if name == "sakt":
         model_config["seq_len"] = cfg["maxlen"]
     seed_everything(seed)
+    set_pykt_device(device)
     train_loader, valid_loader, test_loader, _ = init_dataset4train(dataset, name, all_config, fold, PYKT_TRAIN["batch_size"])
+    check_loaders(cfg, fold, train_loader, valid_loader, test_loader)
+    if device == "mps":
+        train_loader, valid_loader = on_device(train_loader, device), on_device(valid_loader, device)
     model = init_model(name, model_config, cfg, "qid")
+    guard = install_index_guards(model, f"{name}.")
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     ckpt = Path(work_dir) / f"ckpt_{dataset}_{name}_{fold}"
     ckpt.mkdir(parents=True, exist_ok=True)
@@ -325,13 +583,41 @@ def run_pykt_model(name: str, config_path, dataset: str, fold: int, work_dir, ep
         train_model(model, train_loader, valid_loader, n_epochs, opt, str(ckpt), None, None, save_model=True)
     seconds = time.time() - t0
     (ckpt / "train.log").write_text(log.getvalue())
-    model.load_state_dict(torch.load(ckpt / "qid_model.ckpt", map_location=device))
-    p, y = pykt_predict(model, test_loader, name, device)
-    targets = scored_targets(Path(cfg["dpath"]) / cfg["test_file"], {-1})
-    return {**score_pykt_rows(p, y, targets), "params": count_params(model), "train_seconds": round(seconds, 1),
-            "hyperparams": {**PYKT_MODELS[name], "batch_size": PYKT_TRAIN["batch_size"], "max_epochs": n_epochs, "optimizer": "adam",
-                            "patience": PYKT_TRAIN["early_stopping_patience"], "seed": seed, "emb_type": "qid", "seq_len": cfg["maxlen"],
-                            "num_c": cfg["num_c"], "num_q": cfg["num_q"], "source": "pykt-toolkit configs/kt_config.json defaults"}}
+    set_pykt_device("cpu")
+    state = {k: v.cpu() for k, v in torch.load(ckpt / "qid_model.ckpt", map_location="cpu").items()}
+    torch.save(state, ckpt / "qid_model.ckpt")   # CPU tensors, so pyKT's own loader (no map_location) can read it anywhere
+    model.cpu().load_state_dict(state)
+    targets = scored_targets(dpath / cfg["test_file"], {-1})
+    result = score_pykt_parts(pykt_predict(model, test_loader, name, "cpu"), targets, f"{dataset} {name} fold {fold}")
+    result.update({"params": count_params(model), "train_seconds": round(seconds, 1)})
+    checks: dict = {}
+    if crosscheck:
+        ref = pykt_reference_auc(name, ckpt, cfg, dataset, fold, model_config, Path(work_dir))
+        sc = result["scoring"]
+        n_rows = int(sum(len(k) for k in targets.chunk_keep))   # every row pyKT scores
+        checks = {"auc_pykt": ref["auc_pykt"], "acc_pykt": ref["acc_pykt"], "n_rows_pykt": ref["n_rows_pykt"],
+                  "scorer_vs_pykt_all_rows": round(abs(sc["auc_all_pykt_rows"] - ref["auc_pykt"]), 7),
+                  "shared_targets_vs_pykt": round(abs(result["auc"] - ref["auc_pykt"]), 7), "tolerance": AUC_TOLERANCE}
+        result["auc_pykt"] = ref["auc_pykt"]
+        problems = []
+        if ref["n_rows_pykt"] != n_rows:
+            problems.append(f"pyKT scored {ref['n_rows_pykt']} rows, our scorer saw {n_rows}")
+        if checks["scorer_vs_pykt_all_rows"] > AUC_TOLERANCE:
+            problems.append(f"our AUC on all rows pyKT scores is {sc['auc_all_pykt_rows']:.6f}, pyKT's own is {ref['auc_pykt']:.6f}")
+        if problems:
+            raise CrossCheckError(f"{dataset} {name} fold {fold}: AUC disagreement above {AUC_TOLERANCE}: " + "; ".join(problems))
+        # Not an error: the reported AUC is on the shared targets, which leave out the repeat rows of a chunk's first question
+        # (a pyKT model sees that question's answer through the row before it; the other models have no prediction for them).
+        checks["shared_targets_gap_above_tolerance"] = checks["shared_targets_vs_pykt"] > AUC_TOLERANCE
+        if checks["shared_targets_gap_above_tolerance"]:
+            print(f"NOTE {dataset} {name} fold {fold}: AUC on the shared targets {result['auc']:.6f} vs pyKT's own {ref['auc_pykt']:.6f} "
+                  f"(gap {checks['shared_targets_vs_pykt']:.5f}); our scorer on all rows pyKT scores gives {sc['auc_all_pykt_rows']:.6f}", flush=True)
+    result["hyperparams"] = {**PYKT_MODELS[name], "batch_size": PYKT_TRAIN["batch_size"], "max_epochs": n_epochs, "optimizer": "adam",
+                             "patience": PYKT_TRAIN["early_stopping_patience"], "seed": seed, "emb_type": "qid", "seq_len": cfg["maxlen"],
+                             "num_c": cfg["num_c"], "num_q": cfg["num_q"], "source": "pykt-toolkit configs/kt_config.json defaults",
+                             "device": device, "pykt_crosscheck": checks,
+                             "index_ranges": guard.seen, "data_index_report": report}
+    return result
 
 
 # ---- pyBKT -----------------------------------------------------------------------------------------------------------------------

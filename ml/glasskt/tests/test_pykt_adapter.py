@@ -4,6 +4,7 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 
 pytest.importorskip("pyBKT")
 
@@ -119,6 +120,21 @@ def test_a_pykt_model_trains_with_pykt_defaults_and_is_scored_on_the_same_target
     assert hp["batch_size"] == 256 and hp["patience"] == 10 and hp["emb_type"] == "qid" and hp["max_epochs"] == 1
     assert hp["learning_rate"] == pa.PYKT_MODELS[name]["learning_rate"]
     assert np.isfinite([result["auc"], result["acc"], result["f1"], result["rmse"]]).all() and result["params"] > 1000
+    # pyKT's own wandb_predict.py was run on the checkpoint and agrees with our scorer on the rows it scores
+    check = hp["pykt_crosscheck"]
+    assert result["auc_pykt"] == check["auc_pykt"] and check["scorer_vs_pykt_all_rows"] < 1e-4 < pa.AUC_TOLERANCE
+    assert check["n_rows_pykt"] == sum(len(k) for k in pa.scored_targets(out / "test_sequences.csv", {-1}).chunk_keep)
+    assert result["auc"] == pytest.approx(result["auc_pykt"], abs=pa.AUC_TOLERANCE)   # no repeat rows in the synthetic data: identical targets
+    # nothing reached an embedding out of range, and the log says how close it came
+    assert hp["index_ranges"] and all(0 <= lo and hi < size for lo, hi, size in hp["index_ranges"].values())
+
+
+def test_a_scorer_that_disagrees_with_pykts_own_auc_fails_the_run(data, pykt_dir, monkeypatch):
+    out, config_path = pykt_dir
+    real = pa.pykt_reference_auc
+    monkeypatch.setattr(pa, "pykt_reference_auc", lambda *a, **k: {**real(*a, **k), "auc_pykt": real(*a, **k)["auc_pykt"] + 0.01})
+    with pytest.raises(pa.CrossCheckError, match=r"synth dkt fold 0: AUC disagreement above 0.001: our AUC on all rows pyKT scores is"):
+        pa.run_pykt_model("dkt", config_path, "synth", 0, out, epochs=1)
 
 
 def test_compat_patches_do_not_break_a_second_call():
@@ -141,5 +157,159 @@ def test_scored_targets_leave_out_the_repeat_rows_of_a_chunks_first_question(tmp
     y = np.array([1, 0, 0, 1, 0])
     out = pa.score_pykt_rows(p, y, t)
     assert out["scoring"]["n_targets"] == 4 and out["scoring"]["n_repeat_rows"] == 1 and "auc_without_repeat_rows" in out["scoring"]
-    with pytest.raises(ValueError, match="not aligned"):
-        pa.score_pykt_rows(p, np.array([1, 0, 1, 1, 0]), t)    # labels that differ from the shared targets are refused
+    assert "auc_all_pykt_rows" in out["scoring"]               # the AUC over all 5 rows pyKT scores, for the cross-check
+    with pytest.raises(ValueError, match="sequence 0: the labels pyKT's loader produced differ"):
+        pa.score_pykt_rows(p, np.array([1, 0, 1, 1, 0]), t)    # labels that differ from the file's responses are refused
+
+
+def two_sequence_targets(tmp_path):
+    rows = [{"fold": -1, "uid": 7, "concepts": "3,5,2,2,9,-1,-1", "responses": "1,1,0,0,1,-1,-1", "is_repeat": "0,1,0,1,0,-1,-1",
+             "selectmasks": "1,1,1,1,1,-1,-1"},
+            {"fold": -1, "uid": 8, "concepts": "4,4,-1", "responses": "1,0,-1", "is_repeat": "0,0,-1", "selectmasks": "1,1,-1"}]
+    pd.DataFrame(rows).to_csv(tmp_path / "t.csv", index=False)
+    return pa.scored_targets(tmp_path / "t.csv", {-1})
+
+
+def test_predictions_are_aligned_per_sequence_and_a_shape_mismatch_names_the_sequence(tmp_path):
+    t = two_sequence_targets(tmp_path)
+    parts = [(np.array([0.9, 0.2, 0.2, 0.7]), np.array([1, 0, 0, 1])), (np.array([0.3]), np.array([0]))]
+    assert pa.score_pykt_parts(parts, t)["scoring"]["n_targets"] == 4
+    # failure B: predictions from a smaller (smoke) test set against a larger one's rows
+    with pytest.raises(ValueError, match="predictions for 1 sequences but the test file has 2.*stale"):
+        pa.score_pykt_parts(parts[:1], t, "assist2009 dkt fold 0")
+    short = [(np.array([0.9, 0.2, 0.2]), np.array([1, 0, 0])), parts[1]]
+    with pytest.raises(ValueError, match="sequence 0: 3 predictions and 3 labels but the test file has 4 scored rows"):
+        pa.score_pykt_parts(short, t)
+    with pytest.raises(ValueError, match="2 predictions and 2 labels but the test file has 5 scored rows"):
+        pa.score_pykt_rows(np.array([0.1, 0.2]), np.array([1, 0]), t)    # the flat form is checked too
+
+
+def test_set_pykt_device_moves_the_string_and_torch_device_globals():
+    import importlib
+
+    im, tm = importlib.import_module("pykt.models.init_model"), importlib.import_module("pykt.models.train_model")
+    original_loss = getattr(tm, "_cal_loss_original", tm.cal_loss)
+    pa.set_pykt_device("cpu")
+    assert im.device == "cpu" and tm.device == torch.device("cpu") and tm.cal_loss is original_loss
+    pa.set_pykt_device("mps")                                   # only names the device; nothing is moved
+    assert im.device == "mps" and tm.device == torch.device("mps") and tm.cal_loss is not original_loss
+    pa.set_pykt_device("cpu")
+    assert tm.cal_loss is original_loss                         # pyKT's own loss is back
+    assert pa.resolve_device("cpu") == "cpu" and pa.resolve_device("auto") in ("cpu", "mps", "cuda")
+
+
+def fake_assist(path, dataset, users=80, seed=0):
+    """A small ASSISTments-shaped CSV (only the columns pyKT's preprocessing reads, plus one it ignores)."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for u in range(users):
+        for t in range(int(rng.integers(8, 40))):
+            skill = int(rng.integers(0, 12))
+            correct, problem = int(rng.random() < 0.6), skill * 5 + int(rng.integers(0, 5))
+            if dataset == "assist2009":
+                rows.append({"order_id": 1000 * u + t, "user_id": u + 100, "problem_id": problem, "skill_id": skill, "correct": correct, "answer_text": "x"})
+            else:
+                rows.append({"studentId": f"s{u}", "skill": f"skill{skill}", "problemId": problem, "startTime": 1_500_000_000 + 600 * t + u,
+                             "timeTaken": 12.5 + t, "correct": correct, "hint": 0})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(path, index=False)
+    return path
+
+
+@pytest.fixture(scope="module")
+def assist09(tmp_path_factory):
+    d = tmp_path_factory.mktemp("a09")
+    raw = fake_assist(d / "raw" / "skill_builder.csv", "assist2009")
+    return raw, d / "processed", pa.preprocess_assist("assist2009", raw, d / "processed")
+
+
+def test_preprocessing_checks_the_config_against_every_split(assist09):
+    raw, work, config_path = assist09
+    cfg = pa.load_config(config_path, "assist2009")
+    report = json.loads((work / pa.MANIFEST).read_text())["index_report"]
+    assert report["num_c"] == cfg["num_c"] == report["max_concept_id"] + 1       # num_c covers the largest concept id of ALL the splits
+    assert set(report["files"]) == {"train_valid_sequences.csv", "test_sequences.csv", "test_window_sequences.csv"}
+    assert all(e["concepts"]["min"] == 0 and e["concepts"]["padding"] > 0 for e in report["files"].values())   # padding is -1, never a real id
+
+
+def test_a_config_that_is_too_small_for_the_data_is_refused(assist09, tmp_path):
+    """Failure A: a data_config.json from a smaller (smoke) run says num_c = 5 while the sequences hold concept ids up to 11."""
+    _, _, config_path = assist09
+    all_cfg = json.loads(config_path.read_text())
+    all_cfg["assist2009"]["num_c"] = 5
+    stale = tmp_path / "data_config.json"
+    stale.write_text(json.dumps(all_cfg))
+    with pytest.raises(ValueError, match=r"concepts ids 0\.\.\d+ but data_config.json says num_c = 5 .*does not belong to these files"):
+        pa.index_report(stale, "assist2009")
+    from pykt.models.init_model import init_model
+
+    model_config = {k: v for k, v in pa.PYKT_MODELS["dkt"].items() if k != "learning_rate"}
+    model = init_model("dkt", model_config, all_cfg["assist2009"], "qid")       # a table sized from the too-small num_c
+    guard = pa.install_index_guards(model, "dkt.")
+    x = torch.tensor([[11 + 5 * 1]])                       # concept 11 answered right: 11 + num_c * 1 = 16, the table has 2 * 5 = 10 rows
+    with pytest.raises(IndexError, match=r"dkt\.interaction_emb: embedding index out of range: min 16, max 16, table size 10"):
+        model.interaction_emb(x)
+    guard.remove()
+
+
+def test_a_directory_is_reused_only_for_the_same_settings_and_a_rebuild_leaves_nothing_behind(assist09, tmp_path):
+    raw, _, _ = assist09
+    work = tmp_path / "w"
+    config_path = pa.preprocess_assist("assist2009", raw, work)
+    stamp = config_path.stat().st_mtime_ns
+    assert pa.preprocess_assist("assist2009", raw, work) == config_path and config_path.stat().st_mtime_ns == stamp   # same settings: reused
+    stale_cache, keep = work / "train_valid_sequences.csv_0.pkl", work / "notes.txt"
+    stale_cache.write_bytes(b"from another run")
+    keep.write_text("mine")
+    pa.preprocess_assist("assist2009", raw, work, subsample=0.5)                  # other settings: rebuilt from nothing
+    assert not stale_cache.exists() and keep.read_text() == "mine"                 # caches go, files that are not ours stay
+    assert json.loads((work / pa.MANIFEST).read_text())["subsample"] == 0.5
+    assert pa.load_config(work / "data_config.json", "assist2009")["num_c"] <= 12
+
+
+def test_the_raw_directory_cannot_be_the_processed_directory(assist09):
+    raw, _, _ = assist09
+    with pytest.raises(ValueError, match="separate processed-data directory"):
+        pa.preprocess_assist("assist2009", raw, raw.parent)
+    assert raw.exists()
+
+
+def test_a_stale_pykt_cache_is_caught_and_purged(assist09, tmp_path):
+    """Failure B: pyKT reuses `<file>_<folds>.pkl` without comparing it with the CSV it was made from."""
+    import shutil
+
+    from pykt.datasets.init_dataset import init_dataset4train
+
+    _, work, config_path = assist09
+    w = tmp_path / "w"
+    shutil.copytree(work, w)
+    all_cfg = json.loads(config_path.read_text())
+    all_cfg["assist2009"]["dpath"] = str(w)
+    cfg = all_cfg["assist2009"]
+    init_dataset4train("assist2009", "dkt", all_cfg, 0, 256)                      # builds the .pkl caches from the full files
+    test = pd.read_csv(w / "test_sequences.csv")
+    test.head(2).to_csv(w / "test_sequences.csv", index=False)                    # then the CSV changes (another run, a smoke set)
+    loaders = init_dataset4train("assist2009", "dkt", all_cfg, 0, 256)            # pyKT silently reads the stale cache
+    assert len(loaders[2].dataset) == len(test) != 2
+    with pytest.raises(ValueError, match=rf"test loader holds {len(test)} sequences but .* has 2 .*stale cache"):
+        pa.check_loaders(cfg, 0, *loaders[:3])
+    assert pa.purge_pykt_caches(w) >= 3
+    pa.check_loaders(cfg, 0, *init_dataset4train("assist2009", "dkt", all_cfg, 0, 256)[:3])
+
+
+def test_assist2017_use_times_are_written_as_integers_pykts_reader_accepts(tmp_path):
+    """pyKT writes ASSIST2017's rounded timeTaken as `12500.0`; its own reader then fails on int('12500.0')."""
+    from pykt.datasets.data_loader import KTDataset
+
+    raw = fake_assist(tmp_path / "raw" / "a17.csv", "assist2017")
+    config_path = pa.preprocess_assist("assist2017", raw, tmp_path / "p")
+    cfg = pa.load_config(config_path, "assist2017")
+    lines = (tmp_path / "p" / "data.txt").read_text().splitlines()
+    assert lines[5].split(",")[0] == "12500" and ".0" not in lines[5]             # the first user's first row took 12.5 s: 12500 ms, not 12500.0
+    ds = KTDataset(str(tmp_path / "p" / cfg["train_valid_file"]), cfg["input_type"], {0})
+    assert len(ds) > 0
+
+
+def test_each_dataset_has_its_own_pykt_columns_and_user_column():
+    assert set(pa.PYKT_COLUMNS) == set(pa.USER_COLUMN) == {"assist2009", "assist2017"}
+    assert all(pa.USER_COLUMN[d] in cols for d, cols in pa.PYKT_COLUMNS.items())
