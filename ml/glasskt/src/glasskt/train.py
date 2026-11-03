@@ -181,9 +181,12 @@ def predict_windows(model: GlassKT, w: Windows, device, batch_size: int = 256, c
     for lo in range(0, len(w), batch_size):
         idx = np.arange(lo, min(lo + batch_size, len(w)))
         hist, q_next, d_next, y_next = _batch(w, idx, device)
-        h = model.encode(hist)
-        m = model.state_mastery(h, hist)
-        p = torch.sigmoid(model.next_logits(h, m, q_next, d_next))
+        if collect_mastery:
+            h = model.encode(hist)
+            m = model.state_mastery(h, hist)
+            p = torch.sigmoid(model.next_logits(h, m, q_next, d_next))
+        else:  # any model with step_logits (GlassKT computes exactly the lines above; the baselines have only this)
+            p = torch.sigmoid(model.step_logits(hist, q_next, d_next))
         length = hist.lengths[:, None]
         new_from = torch.from_numpy(w.new_from[idx]).to(device)[:, None]
         ok = (pos + 1 < length) & (pos + 1 >= new_from.clamp_min(1))     # position t scores target t + 1
@@ -227,8 +230,9 @@ def fit(model: GlassKT, train: Windows, val: Windows, device, lr: float = 1e-3, 
         p, y = predict_windows(model, val, device)
         val_auc = float(roc_auc_score(y, p))
         epochs_run = epoch
-        log(f"epoch {epoch:2d}  loss {np.mean(losses):.4f}  val auc {val_auc:.4f}  beta {model.beta.item():.3f}  "
-            f"decay {np.round(model.decay_rates().mean(1).tolist(), 3).tolist()}")
+        extra = (f"  beta {model.beta.item():.3f}  decay {np.round(model.decay_rates().mean(1).tolist(), 3).tolist()}"
+                 if hasattr(model, "decay_rates") else "")
+        log(f"epoch {epoch:2d}  loss {np.mean(losses):.4f}  val auc {val_auc:.4f}{extra}")
         if val_auc > best_auc + 1e-6:
             best_auc, best_state, best_epoch, wait = val_auc, copy.deepcopy(model.state_dict()), epoch, 0
         else:

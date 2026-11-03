@@ -27,3 +27,100 @@ make train-free # ablation with the free prediction head
 - `src/glasskt/model.py` and `src/glasskt/train.py` are the structured-head GlassKT model and its
   training; see the "Model and training" section of CLAUDE.md. `inference.py` wraps them as the engine.
 - Member spec: `docs/members/member-1.md`.
+
+## Baselines (the handbook metrics table)
+
+BKT, DKT, DKVMN, SAKT, AKT and GlassKT on a synthetic set and on ASSIST2009 / ASSIST2017: AUC, ACC, F1 and RMSE,
+5 folds, concept level. **No model was tuned**: every model runs with its own defaults, and the exact hyperparameters
+are recorded per row in `results/baselines.csv` (`hyperparams_json`).
+
+| file | what |
+|---|---|
+| `results/baselines.csv` | one row per (dataset, model, fold): dataset, model, fold, auc, auc_pykt, acc, f1, rmse, params, train_seconds, hyperparams_json. `auc_pykt` is the AUC pyKT's own `wandb_predict.py` prints for the same checkpoint (pyKT models only). `hyperparams_json` also holds the device, the wall time, the scored-target counts, the index ranges every embedding saw and the cross-check numbers |
+| `results/baselines_summary.csv` | mean and sample standard deviation (over folds) per dataset and model |
+| `results/baselines_table.md` | the paper-ready table, best per column in bold |
+| `figures/baselines_auc.png` | grouped bars of AUC with std error bars |
+
+How each model is run:
+
+| model | where it comes from | defaults |
+|---|---|---|
+| BKT | pyBKT 1.4.3, one standard BKT per concept (prior, learn, slip, guess), fit on the training folds | `Model(seed=42, num_fits=1, parallel=False)`, pyBKT defaults otherwise |
+| DKT, SAKT (synthetic) | `src/glasskt/baselines.py`, this repo | DKT: 1-layer GRU, hidden 64, dropout 0.2. SAKT: 1 block, hidden 64, 4 heads, dropout 0.2. Adam lr 1e-3, batch 64, at most 50 epochs, early stopping on validation AUC (patience 5), seed 42 (the same loop as GlassKT) |
+| DKVMN, AKT (synthetic), and DKT, DKVMN, SAKT, AKT (ASSISTments) | pykt-toolkit 0.0.38, pyKT's own training loop | pyKT `configs/kt_config.json`: batch 256, Adam, at most 200 epochs, early stopping patience 10 on validation AUC, seed 42. DKT emb 200, dropout 0.1, lr 1e-3. DKVMN dim_s 200, size_m 50, dropout 0.2, lr 1e-3. SAKT emb 256, 8 heads, 1 block, dropout 0.2, lr 1e-3. AKT d_model 256, 1 block, dropout 0.05, d_ff 256, lr 1e-5 |
+| GlassKT | `glasskt.model` / `glasskt.train.fit`, this repo | the defaults in `CLAUDE.md` ("Model and training") |
+
+Splits and targets:
+
+- **Synthetic** (`data/synth_15c.csv`, the default 1,000 students, rows 30 to 80 per student): our `data/folds.json`.
+  Outer fold k is the test fold, fold (k + 1) % 5 the validation fold, the other three train. DKT, SAKT and GlassKT use
+  `train.load_sequences` / `make_windows` (the same windows and next-verified-step targets). For BKT, DKVMN and AKT the CSV is
+  converted to pyKT's sequence files by `glasskt.pykt_adapter.write_synth_for_pykt` (pyKT's own `generate_sequences`); a test checks the
+  scored targets and labels are identical. pyKT models see the asked concept only (the synthetic data has no question ids, so the
+  concept doubles as the question id); our models see the full required-concept multi-hot.
+- **ASSISTments**: pyKT's standard preprocessing (data.txt, a fixed 80/20 test split, 5 folds of train/valid, max length 200). For
+  fold i the model trains on the other four folds, validates on fold i, and is tested on the shared test set. The GlassKT adapter
+  (`pykt_adapter.windows_from_pykt`) reads pyKT's processed sequences: num_concepts is the dataset's skill count, difficulty 0,
+  steps_since_last derived inside each chunk, multi-skill rows (`is_repeat`) merged into one multi-hot step, no prerequisites.
+  Every model is scored on the same targets: the rows pyKT scores (every row of a 200-step chunk but its first), minus the repeat
+  rows of a chunk's first multi-skill question, which no merged-step model can predict and which a pyKT model could answer from the
+  row before it. Predictions are aligned sequence by sequence with the same batch's mask and each sequence is checked against the
+  test file (count and labels) before anything is pooled.
+- **Checks that fail a run**: (1) data_config.json must cover the data: `num_c` / `num_q` against the largest concept and question
+  id over train+valid, test and test-window files (recorded in `data/processed/<dataset>/processed.json`); (2) before every
+  embedding lookup of every model, `0 <= index < table size`; (3) pyKT's loaders must hold exactly the rows of their CSVs
+  (pyKT's `.pkl` caches are deleted before each run); (4) our scorer on all rows pyKT scores must match pyKT's own
+  `wandb_predict.py` AUC within 0.001. The reported `auc` (shared targets) differs from `auc_pykt` by the dropped rows only; the gap
+  is stored in `hyperparams_json.pykt_crosscheck`.
+
+Versions used for the synthetic run (Python 3.11.15, macOS arm64, CPU): torch 2.15.0, numpy 1.26.4, pandas 2.2.3,
+scikit-learn 1.5.2, pykt-toolkit 0.0.38, pyBKT 1.4.3, matplotlib 3.11.2. Seed 42 everywhere. Install:
+`pip install -e "./ml/glasskt[train,baselines]"` (the `baselines` extra pins the versions above; pyBKT 1.4.3 needs numpy 1 and pandas 2).
+
+Run the synthetic set (6 models x 5 folds; DKVMN and especially AKT take a while on CPU because of pyKT's 200-epoch default):
+
+```bash
+cd ml/glasskt
+make synth                                   # data/synth_15c.csv and data/folds.json, if not there yet
+python eval/baselines.py synth               # appends to results/baselines.csv, resumes if interrupted
+python eval/baselines.py report              # summary csv, table.md and figures/baselines_auc.png
+```
+
+Run ASSISTments locally (one script, `scripts/run_assist_baselines.py`; the Colab notebook calls the same script):
+
+```bash
+cd ml/glasskt
+# raw files (gitignored): data/raw/assist2009/skill_builder_data_corrected_collapsed.csv
+#                         data/raw/assist2017/anonymized_full_release_competition_dataset.csv   (access request, see below)
+python scripts/run_assist_baselines.py --dataset assist2009 --smoke      # 2% of the users, fold 0, 1 epoch: minutes, separate directories
+python scripts/run_assist_baselines.py --dataset assist2009              # 6 models x 5 folds, resumable
+python scripts/run_assist_baselines.py --dataset assist2017 --fold 0     # fold 0 first to time it, then --fold 1 2 3 4
+python eval/baselines.py report                                          # summary csv, table.md and figures/baselines_auc.png
+```
+
+The script flags are `--dataset`, `--model` (default all six), `--fold` (default 0 to 4) and `--smoke`; `--device auto` picks CUDA, else
+Apple MPS, else CPU. Each (model, fold) runs in its own process, watched for memory (`--mem-limit-mb`, default 9500; DKVMN at pyKT's
+batch size 256 needs about 6 GB), and `caffeinate` keeps the Mac awake while it runs. Rows are appended to `results/baselines.csv` as each finishes and
+skipped on the next call, so an interrupted run resumes. The processed data goes to `data/processed/<dataset>` (gitignored), one fresh directory per dataset;
+it is rebuilt, never reused, if the raw file or any setting changed. A smoke run uses `data/processed/<dataset>_smoke` and
+`results/tmp/smoke_baselines.csv`, deletes what an earlier smoke run left, and never touches the full-run files. The wall time of every run is
+logged and stored in `hyperparams_json.wall_seconds`.
+
+Run ASSISTments on Colab with a T4 (`notebooks/baselines_pykt.ipynb`, which calls the same script):
+
+1. In Colab add a secret `GITHUB_TOKEN` (read-only access to this private repo) and enable notebook access; choose Runtime > T4 GPU.
+2. Open the notebook from GitHub (branch `m1/baselines`) or upload it, and run the cells in order. The install cell pins the packages above
+   (restart the session if Colab asks, then run again from the top).
+3. ASSIST2009 downloads automatically. ASSIST2017 needs an access request at
+   <https://sites.google.com/view/assistmentsdatamining/dataset>; put `anonymized_full_release_competition_dataset.csv` in Drive at
+   `MyDrive/glasskt_baselines/raw/assist2017/` (or paste a Drive file id into `GDRIVE_IDS`). Without it the notebook skips ASSIST2017.
+4. Rows are appended to `results/baselines.csv` after every model and mirrored to `MyDrive/glasskt_baselines/`; if Colab disconnects,
+   rerun the notebook and it resumes. The raw files live on Drive.
+5. The last cells write the summary, table and figure and download them; commit them over the files in `results/` and `figures/`.
+
+Smoke test of the notebook: `BASELINES_SMOKE=1` runs 2% of ASSIST2009, one fold, one epoch (`data/processed/assist2009_smoke`, `results/tmp/`, not committed).
+
+pyKT quirks handled in `glasskt.pykt_adapter` (the models and the data are not changed): the `turtle` import, `torch.cuda` tensors in
+its data loader, tuple user ids under pandas 2, stray bytes in ASSIST2009, `timeTaken` written as `778000.0` for ASSIST2017 (its own reader
+rejects it), its loss casting to `.double()` (unsupported on Apple MPS; float32 BCE is used there), and its `.pkl` caches (deleted before each run).
+`vendor/pykt_wandb_predict.py` is pyKT's own `wandb_predict.py` at v0.0.38, unedited (`vendor/README.md`).
