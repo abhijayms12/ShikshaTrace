@@ -206,7 +206,9 @@ def fake_assist(path, dataset, users=80, seed=0):
         for t in range(int(rng.integers(8, 40))):
             skill = int(rng.integers(0, 12))
             correct, problem = int(rng.random() < 0.6), skill * 5 + int(rng.integers(0, 5))
-            if dataset == "assist2009":
+            if dataset == "assist2015":
+                rows.append({"user_id": u + 100, "log_id": 5000 * u + t, "sequence_id": 7000 + skill, "correct": correct})
+            elif dataset == "assist2009":
                 rows.append({"order_id": 1000 * u + t, "user_id": u + 100, "problem_id": problem, "skill_id": skill, "correct": correct, "answer_text": "x"})
             else:
                 rows.append({"studentId": f"s{u}", "skill": f"skill{skill}", "problemId": problem, "startTime": 1_500_000_000 + 600 * t + u,
@@ -310,6 +312,28 @@ def test_assist2017_use_times_are_written_as_integers_pykts_reader_accepts(tmp_p
     assert len(ds) > 0
 
 
+def test_assist2015_has_one_concept_per_row_no_questions_and_zero_repeat_rows(tmp_path):
+    """ASSIST2015 (pyKT: `sequence_id` is the concept, no question ids): the repeat-row count is 0, every model scores the same
+    targets, AKT runs without question embeddings, and pyKT's own predict script agrees with our scorer."""
+    raw = fake_assist(tmp_path / "raw" / "2015_100_skill_builders_main_problems.csv", "assist2015")
+    config_path = pa.preprocess_assist("assist2015", raw, tmp_path / "p")
+    cfg = pa.load_config(config_path, "assist2015")
+    report = json.loads((tmp_path / "p" / pa.MANIFEST).read_text())["index_report"]
+    assert cfg["input_type"] == ["concepts"] and cfg["num_q"] == 0 and cfg["num_c"] == 12
+    assert report["repeat_rows"] == {"train_valid_sequences.csv": 0, "test_sequences.csv": 0}
+    assert all(e["repeat_rows"] == 0 for e in report["files"].values())
+    results = {}
+    for name in ("dkt", "akt"):
+        results[name] = pa.run_pykt_model(name, config_path, "assist2015", 0, tmp_path / "p", epochs=1)
+    results["bkt"] = pa.run_bkt(config_path, "assist2015", 0)
+    results["glasskt"] = pa.run_glasskt_on_pykt(cfg, 0, epochs=1)
+    assert len({(r["scoring"]["n_targets"], r["scoring"]["n_positive"]) for r in results.values()}) == 1
+    assert all(r["scoring"]["n_repeat_rows"] == 0 and "auc_without_repeat_rows" not in r["scoring"] for r in results.values())
+    for name in ("dkt", "akt"):
+        assert results[name]["auc"] == pytest.approx(results[name]["auc_pykt"], abs=pa.AUC_TOLERANCE)   # no repeat rows: identical targets
+        assert results[name]["hyperparams"]["pykt_crosscheck"]["scorer_vs_pykt_all_rows"] < 1e-4
+
+
 def test_each_dataset_has_its_own_pykt_columns_and_user_column():
-    assert set(pa.PYKT_COLUMNS) == set(pa.USER_COLUMN) == {"assist2009", "assist2017"}
+    assert set(pa.PYKT_COLUMNS) == set(pa.USER_COLUMN) == {"assist2009", "assist2015", "assist2017"}
     assert all(pa.USER_COLUMN[d] in cols for d, cols in pa.PYKT_COLUMNS.items())

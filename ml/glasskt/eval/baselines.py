@@ -28,7 +28,7 @@ from glasskt.baselines import DISPLAY, MODELS, append_result, done_keys, run_win
 
 METRICS = ("auc", "acc", "f1", "rmse")
 LOWER_IS_BETTER = {"rmse"}
-DATASET_LABEL = {"synthetic": "Synthetic", "assist2009": "ASSIST2009", "assist2017": "ASSIST2017"}
+DATASET_LABEL = {"synthetic": "Synthetic", "assist2009": "ASSIST2009", "assist2015": "ASSIST2015", "assist2017": "ASSIST2017"}
 DEFAULT_OUT = "results/baselines.csv"
 
 
@@ -70,6 +70,17 @@ def cmd_synth(a) -> None:
 
 
 # ---- report ---------------------------------------------------------------------------------------------------------------------
+def no_repeat_auc(g: pd.DataFrame) -> pd.Series:
+    """Per row, the test AUC on the targets that are not repeat rows of a multi-skill question (`scoring.auc_without_repeat_rows` in
+    hyperparams_json); NaN where the dataset has no repeat rows or the row predates the field."""
+    def one(h):
+        try:
+            return json.loads(h).get("scoring", {}).get("auc_without_repeat_rows")
+        except (TypeError, ValueError):
+            return None
+    return pd.Series([one(h) for h in g["hyperparams_json"]], index=g.index, dtype=float)
+
+
 def summarise(df: pd.DataFrame) -> pd.DataFrame:
     """Mean and sample standard deviation (ddof 1) over folds, per dataset and model."""
     rows = []
@@ -78,6 +89,9 @@ def summarise(df: pd.DataFrame) -> pd.DataFrame:
         for m in METRICS:
             row[f"{m}_mean"] = g[m].mean()
             row[f"{m}_std"] = g[m].std(ddof=1) if len(g) > 1 else float("nan")
+        nr = no_repeat_auc(g)   # only datasets with multi-skill repeat rows have it
+        row["auc_nr_mean"] = nr.mean() if nr.notna().all() else float("nan")
+        row["auc_nr_std"] = nr.std(ddof=1) if nr.notna().all() and len(nr) > 1 else float("nan")
         row["params"] = int(round(g["params"].mean()))
         row["train_seconds_mean"] = g["train_seconds"].mean()
         rows.append(row)
@@ -93,14 +107,29 @@ def _order(summary: pd.DataFrame) -> tuple[list[str], list[str]]:
 def paper_table(summary: pd.DataFrame, digits: int = 4) -> str:
     """Markdown table: a row per model, a column per dataset and metric, mean +- std, the best per column in bold."""
     datasets, models = _order(summary)
-    cols = [(d, m) for d in datasets for m in METRICS]
+    with_repeats = {d for d in datasets if summary[summary["dataset"] == d]["auc_nr_mean"].notna().any()} if "auc_nr_mean" in summary else set()
+    # A dataset with multi-skill repeat rows leads with the AUC on the targets without them (the primary column); its
+    # all-targets columns follow, marked with a dagger (see the footnote in NOTES).
+    cols = []
+    for d in datasets:
+        if d in with_repeats:
+            cols.append((d, "auc_nr"))
+        cols.extend((d, m) for m in METRICS)
     lookup = {(r["dataset"], r["model"]): r for _, r in summary.iterrows()}
     best = {}
     for d, m in cols:
         vals = {mod: round(lookup[(d, mod)][f"{m}_mean"], digits) for mod in models if (d, mod) in lookup}
         if vals:
             best[(d, m)] = (min if m in LOWER_IS_BETTER else max)(vals.values())
-    header = ["Model"] + [f"{DATASET_LABEL.get(d, d)} {m.upper() if m != 'f1' else 'F1'}" for d, m in cols]
+
+    def title(d, m):
+        label = DATASET_LABEL.get(d, d)
+        if m == "auc_nr":
+            return f"{label} AUC (no repeat rows)"
+        name = m.upper() if m != "f1" else "F1"
+        return f"{label} {name} (all targets)†" if m == "auc" and d in with_repeats else f"{label} {name}{'†' if d in with_repeats else ''}"
+
+    header = ["Model"] + [title(d, m) for d, m in cols]
     lines = ["| " + " | ".join(header) + " |", "|---|" + "---|" * len(cols)]
     for mod in models:
         cells = [DISPLAY[mod]]
@@ -111,6 +140,9 @@ def paper_table(summary: pd.DataFrame, digits: int = 4) -> str:
                 continue
             mean = round(r[f"{m}_mean"], digits)
             std = r[f"{m}_std"]
+            if np.isnan(mean):
+                cells.append("n/a")
+                continue
             text = f"{mean:.{digits}f} ± {std:.{digits}f}" if not np.isnan(std) else f"{mean:.{digits}f}"
             cells.append(f"**{text}**" if mean == best[(d, m)] else text)
         lines.append("| " + " | ".join(cells) + " |")
@@ -148,15 +180,24 @@ def plot_auc(summary: pd.DataFrame, path: Path) -> None:
             if r is None:
                 continue
             xs.append(i - 0.4 + width * (j + 0.5))
-            ys.append(r["auc_mean"])
-            es.append(0.0 if np.isnan(r["auc_std"]) else r["auc_std"])
+            primary = not np.isnan(r["auc_nr_mean"]) if "auc_nr_mean" in r else False
+            ys.append(r["auc_nr_mean"] if primary else r["auc_mean"])
+            std = r["auc_nr_std"] if primary else r["auc_std"]
+            es.append(0.0 if np.isnan(std) else std)
         ax.bar(xs, ys, width * 0.88, color=MODEL_COLORS[mod], label=DISPLAY[mod], yerr=es,
                error_kw={"ecolor": ink, "elinewidth": 1.2, "capsize": 3, "capthick": 1.2}, edgecolor=surface, linewidth=1.5, zorder=3)
     ax.set_xticks(range(len(datasets)))
-    ax.set_xticklabels([DATASET_LABEL.get(d, d) for d in datasets], color=ink)
+    has_nr = {d for d in datasets if "auc_nr_mean" in summary and summary[summary["dataset"] == d]["auc_nr_mean"].notna().any()}
+    def incomplete(d):   # a model missing or with fewer than 5 folds
+        sub = summary[summary["dataset"] == d]
+        return len(sub) < len(models) or bool((sub["n_folds"] < 5).any())
+
+    ax.set_xticklabels([DATASET_LABEL.get(d, d) + ("\n(no repeat rows)" if d in has_nr else "")
+                        + ("\nINCOMPLETE: partial folds" if d != "synthetic" and incomplete(d) else "") for d in datasets], color=ink)
     ax.set_ylabel("test AUC (mean over folds, error bars: std)", color=ink)
-    lo = max(0.0, float(summary["auc_mean"].min()) - 0.08)
-    ax.set_ylim(lo, min(1.0, float(summary["auc_mean"].max()) + 0.05))
+    shown = np.where(summary["dataset"].isin(has_nr) & summary["auc_nr_mean"].notna(), summary["auc_nr_mean"], summary["auc_mean"]) \
+        if "auc_nr_mean" in summary else summary["auc_mean"].to_numpy()
+    ax.set_ylim(max(0.0, float(np.min(shown)) - 0.08), min(1.0, float(np.max(shown)) + 0.05))
     ax.set_title("Next-step AUC by model and dataset", color=ink, loc="left", fontsize=11)
     ax.legend(frameon=False, ncol=min(6, len(models)), loc="upper center", bbox_to_anchor=(0.5, -0.1), labelcolor=ink)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,36 +205,57 @@ def plot_auc(summary: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 
-def without_repeats_table(df: pd.DataFrame, digits: int = 4) -> str:
-    """Test AUC without the repeat rows of multi-skill questions, for the datasets that have them. "" if none do."""
-    scoring = df["hyperparams_json"].map(lambda h: json.loads(h).get("scoring", {}))
-    rows = df.assign(auc_nr=scoring.map(lambda s: s.get("auc_without_repeat_rows"))).dropna(subset=["auc_nr"])
-    if rows.empty:
-        return ""
-    datasets = [d for d in DATASET_LABEL if d in set(rows["dataset"])]
-    lines = ["| Model | " + " | ".join(DATASET_LABEL[d] for d in datasets) + " |", "|---|" + "---|" * len(datasets)]
-    for mod in [m for m in MODELS if m in set(rows["model"])]:
-        cells = []
-        for d in datasets:
-            vals = rows[(rows["dataset"] == d) & (rows["model"] == mod)]["auc_nr"]
-            cells.append(f"{vals.mean():.{digits}f}" if len(vals) else "n/a")
-        lines.append(f"| {DISPLAY[mod]} | " + " | ".join(cells) + " |")
-    return "\n".join(lines)
+def repeat_shares(df: pd.DataFrame) -> dict[str, tuple[int, int]]:
+    """Per dataset with multi-skill repeat rows: (repeat targets, all targets) of one fold. Empty for datasets without them."""
+    out = {}
+    for d, g in df.groupby("dataset"):
+        s = json.loads(g.iloc[0]["hyperparams_json"]).get("scoring", {}) if len(g) else {}
+        if s.get("n_repeat_rows"):
+            out[d] = (int(s["n_repeat_rows"]), int(s["n_targets"]))
+    return out
+
+
+def incomplete_note(summary: pd.DataFrame, folds: int = 5) -> str:
+    """One paragraph naming every non-synthetic dataset where a model has fewer than `folds` folds (or none), so a partial row is
+    never mistaken for a finished one. "" when everything is complete."""
+    datasets, models = _order(summary)
+    parts = []
+    for d in datasets:
+        if d == "synthetic":
+            continue
+        sub = summary[summary["dataset"] == d].set_index("model")
+        partial = [f"{DISPLAY[m]} {int(sub.loc[m, 'n_folds'])} of {folds}" for m in models if m in sub.index and sub.loc[m, "n_folds"] < folds]
+        missing = [DISPLAY[m] for m in models if m not in sub.index]
+        if partial or missing:
+            text = f"{DATASET_LABEL.get(d, d)} is **incomplete**"
+            text += f": folds run: {', '.join(partial)}" if partial else ""
+            text += f"{'; ' if partial else ': '}not run: {', '.join(missing)}" if missing else ""
+            parts.append(text + ". Its row is a partial result (with one fold there is no std), not a finished comparison.")
+    return "\n" + " ".join(parts) + "\n" if parts else ""
 
 
 NOTES = """Mean ± sample standard deviation over folds; the best mean in each column is bold (highest AUC, ACC, F1; lowest RMSE).
-Every model ran with its defaults and nothing was tuned. In each dataset all models score the same targets.
+Every model ran with its defaults and nothing was tuned. In each dataset all models score the same targets (pyKT's rows, minus the
+repeat rows of a chunk's first question, which a merged-step model cannot predict).
 
 What the models see differs, as their published forms do:
 
 - Synthetic: DKT, SAKT and GlassKT read the required-concept multi-hot; BKT, DKVMN and AKT (one row per step, via pyKT's
   format) read only the asked concept. Only GlassKT reads the logged difficulty and the steps since last practice.
 - ASSISTments: GlassKT merges a multi-skill question into one multi-hot step and its prediction stands for each concept
-  row. The pyKT models read the expanded rows, so on a repeat row they can see the same question's answer through the
-  row before it, which flatters them. See the second table.
+  row. The pyKT models read the expanded rows.
 - AKT runs at pyKT's default learning rate, 1e-5, which may leave it undertrained on a dataset this small.
+{footnote}{incomplete}
+Only the AUC is also reported without the repeat rows; ACC, F1 and RMSE are over all targets.
+See ml/glasskt/README.md. ASSIST2017 was not run (it needs an access approval that was not granted).
+"""
 
-See ml/glasskt/README.md.
+FOOTNOTE = """
+† **All targets include repeat rows, which leak the answer.** pyKT expands a multi-skill question into one row per skill. On a
+repeat row the pyKT neural models (DKT, DKVMN, SAKT, AKT) can read the same question's answer from the row before it, so those
+rows are easy for them and flatter their all-targets numbers. {share} The primary column, "AUC (no repeat rows)", scores only the
+targets none of the models can shortcut, so it is the one to compare. GlassKT merges the expanded rows back into one step and BKT
+keeps a separate state per skill, so neither sees a repeat row's answer and their two AUCs barely change.
 """
 
 
@@ -202,9 +264,10 @@ def cmd_report(a) -> None:
     summary = summarise(df)
     summary.round(6).to_csv(a.summary, index=False)
     table = paper_table(summary)
-    second = without_repeats_table(df)
-    second = f"\n## Test AUC without the repeat rows of multi-skill questions\n\n{second}\n" if second else ""
-    Path(a.table).write_text(f"# Baselines: next-step prediction, concept level\n\n{table}\n\n{NOTES}{second}", encoding="utf-8")
+    shares = repeat_shares(df)
+    share = " ".join(f"On {DATASET_LABEL.get(d, d)}, {n:,} of the {t:,} scored targets ({n / t:.0%}) are repeat rows." for d, (n, t) in shares.items())
+    footnote = FOOTNOTE.format(share=share) if shares else ""
+    Path(a.table).write_text(f"# Baselines: next-step prediction, concept level\n\n{table}\n\n{NOTES.format(footnote=footnote, incomplete=incomplete_note(summary))}", encoding="utf-8")
     plot_auc(summary, Path(a.figure))
     print(table)
 

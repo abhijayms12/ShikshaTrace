@@ -48,8 +48,9 @@ VENDORED_PREDICT = Path(__file__).resolve().parents[2] / "vendor" / "pykt_wandb_
 AUC_TOLERANCE = 1e-3     # our scorer against pyKT's own: a bigger gap fails the run
 # The columns pyKT's ASSIST preprocessing reads; the copy it works on keeps only these (pyKT never looks at the others).
 PYKT_COLUMNS = {"assist2009": ["order_id", "user_id", "problem_id", "skill_id", "correct"],
+                "assist2015": ["user_id", "log_id", "sequence_id", "correct"],   # one concept (sequence_id) per row, no question ids
                 "assist2017": ["studentId", "skill", "problemId", "startTime", "timeTaken", "correct"]}
-USER_COLUMN = {"assist2009": "user_id", "assist2017": "studentId"}
+USER_COLUMN = {"assist2009": "user_id", "assist2015": "user_id", "assist2017": "studentId"}
 BKT_DEFAULTS = {"library": "pyBKT", "num_fits": 1, "seed": SEED, "parallel": False, "model": "standard BKT (prior, learn, slip, guess), pyBKT defaults"}
 
 
@@ -66,9 +67,9 @@ def ensure_pykt() -> types.ModuleType:
 
     if not torch.cuda.is_available():  # the loader builds tensors with torch.cuda.FloatTensor, which needs a GPU
         loader.FloatTensor, loader.LongTensor = torch.FloatTensor, torch.LongTensor
-    from pykt.preprocess import assist2009_preprocess, assist2017_preprocess
+    from pykt.preprocess import assist2009_preprocess, assist2015_preprocess, assist2017_preprocess
 
-    for module in (assist2009_preprocess, assist2017_preprocess):
+    for module in (assist2009_preprocess, assist2015_preprocess, assist2017_preprocess):
         module.write_txt = _write_txt_plain_ids(module.write_txt)
     return pykt
 
@@ -279,6 +280,15 @@ def _id_range(csv_path, column: str) -> tuple[int, int, int]:
     return lo, hi, pad
 
 
+def _count_repeat_rows(csv_path) -> int:
+    """Number of rows flagged `is_repeat == 1` (pyKT's extra rows for the further concepts of a multi-skill question)."""
+    total = 0
+    for chunk in pd.read_csv(csv_path, usecols=["is_repeat"], chunksize=20000):
+        vals = np.array(",".join(chunk["is_repeat"].astype(str)).split(","), dtype=np.float64)
+        total += int((vals == 1).sum())
+    return total
+
+
 def index_report(config_path, dataset: str) -> dict:
     """Largest concept and question id in ALL the sequence files (train+valid, test, test windows) against `num_c` / `num_q` in
     data_config.json. Raises if a real id would fall outside an embedding table sized from the config (ids must be 0..num - 1)."""
@@ -289,8 +299,10 @@ def index_report(config_path, dataset: str) -> dict:
         if not name or not (dpath / name).exists():
             continue
         entry = {}
+        columns = pd.read_csv(dpath / name, nrows=1).columns
+        entry["repeat_rows"] = _count_repeat_rows(dpath / name) if "is_repeat" in columns else 0   # rows pyKT added for a multi-skill question
         for col, num in (("concepts", cfg["num_c"]), ("questions", cfg["num_q"])):
-            if col not in pd.read_csv(dpath / name, nrows=1).columns:
+            if col not in columns:
                 continue
             lo, hi, pad = _id_range(dpath / name, col)
             entry[col] = {"min": lo, "max": hi, "padding": pad}
@@ -299,6 +311,8 @@ def index_report(config_path, dataset: str) -> dict:
                                  f" = {num} (valid 0..{num - 1}). The config does not belong to these files (a smoke run's config?)")
         report["files"][name] = entry
     report["max_concept_id"] = max(e["concepts"]["max"] for e in report["files"].values() if "concepts" in e)
+    # the windows file repeats every test row once per window, so the repeat count is over the train+valid and test files
+    report["repeat_rows"] = {name: e["repeat_rows"] for name, e in report["files"].items() if name != cfg.get("test_window_file")}
     return report
 
 

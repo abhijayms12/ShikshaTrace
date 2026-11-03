@@ -1,7 +1,7 @@
 """Run the ASSISTments half of the baselines table (BKT, DKT, DKVMN, SAKT, AKT, GlassKT), locally or on Colab. One code path.
 
     python scripts/run_assist_baselines.py --dataset assist2009                       # all 6 models x 5 folds
-    python scripts/run_assist_baselines.py --dataset assist2017 --fold 0 --model dkt akt
+    python scripts/run_assist_baselines.py --dataset assist2015 --fold 0 --model dkt akt
     python scripts/run_assist_baselines.py --dataset assist2009 --smoke               # 2% of the users, fold 0, 1 epoch
 
 Rows are appended to results/baselines.csv as each (dataset, model, fold) finishes and finished ones are skipped, so an
@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from glasskt.baselines import DISPLAY, MODELS, append_result, done_keys  # noqa: E402
 
-RAW_NAMES = {"assist2009": "skill_builder_data_corrected_collapsed.csv", "assist2017": "anonymized_full_release_competition_dataset.csv"}
+RAW_NAMES = {"assist2009": "skill_builder_data_corrected_collapsed.csv", "assist2015": "2015_100_skill_builders_main_problems.csv", "assist2017": "anonymized_full_release_competition_dataset.csv"}
 FULL_OUT, SMOKE_OUT = "results/baselines.csv", "results/tmp/smoke_baselines.csv"
 SMOKE_SUBSAMPLE = 0.02
 
@@ -60,7 +60,8 @@ def prepare(a) -> Path:
     report = json.loads((p["work"] / pa.MANIFEST).read_text())["index_report"]
     cfg = pa.load_config(config_path, a.dataset)
     log(f"{a.dataset}{' (smoke)' if a.smoke else ''}: processed data in {p['work']} ({time.time() - t0:.0f}s). num_c {cfg['num_c']}, "
-        f"num_q {cfg['num_q']}, max concept id over all splits {report['max_concept_id']}, maxlen {cfg['maxlen']}, folds {cfg['folds']}")
+        f"num_q {cfg['num_q']}, max concept id over all splits {report['max_concept_id']}, maxlen {cfg['maxlen']}, folds {cfg['folds']}, "
+        f"multi-skill repeat rows (train+valid, test): {report.get('repeat_rows', 'not recorded')}")
     return config_path
 
 
