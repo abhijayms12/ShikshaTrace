@@ -188,12 +188,14 @@ def plot_auc(summary: pd.DataFrame, path: Path) -> None:
                error_kw={"ecolor": ink, "elinewidth": 1.2, "capsize": 3, "capthick": 1.2}, edgecolor=surface, linewidth=1.5, zorder=3)
     ax.set_xticks(range(len(datasets)))
     has_nr = {d for d in datasets if "auc_nr_mean" in summary and summary[summary["dataset"] == d]["auc_nr_mean"].notna().any()}
-    def incomplete(d):   # a model missing or with fewer than 5 folds
+    def incomplete(d):   # why the dataset is incomplete: fewer than 5 folds for a model, a model not run, or "" when complete
         sub = summary[summary["dataset"] == d]
-        return len(sub) < len(models) or bool((sub["n_folds"] < 5).any())
+        if d == "synthetic":
+            return ""
+        return "partial folds" if (sub["n_folds"] < 5).any() else ("models not run" if len(sub) < len(models) else "")
 
     ax.set_xticklabels([DATASET_LABEL.get(d, d) + ("\n(no repeat rows)" if d in has_nr else "")
-                        + ("\nINCOMPLETE: partial folds" if d != "synthetic" and incomplete(d) else "") for d in datasets], color=ink)
+                        + (f"\nINCOMPLETE: {incomplete(d)}" if incomplete(d) else "") for d in datasets], color=ink)
     ax.set_ylabel("test AUC (mean over folds, error bars: std)", color=ink)
     shown = np.where(summary["dataset"].isin(has_nr) & summary["auc_nr_mean"].notna(), summary["auc_nr_mean"], summary["auc_mean"]) \
         if "auc_nr_mean" in summary else summary["auc_mean"].to_numpy()
