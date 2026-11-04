@@ -500,6 +500,34 @@ def pykt_predict(model, loader, name: str, device: str) -> list[tuple[np.ndarray
     return parts
 
 
+class EpochProgress(io.StringIO):
+    """Stands in for stdout while pyKT trains: keeps its output (for train.log) and watches for its per-epoch line
+    `Epoch: N, validauc: ...`. After epoch `report_at` it echoes the time per epoch (mean over the epochs so far, validation included)
+    and the projected time with no early stopping, per fold and for `folds_total` folds; then a one-line heartbeat every 10 epochs.
+    pyKT stops early (patience 10), so the projection is a worst case: ASSIST2009 DKVMN stopped near epoch 65, AKT ran about 200."""
+
+    def __init__(self, label: str, max_epochs: int, echo=print, folds_total: int = 5, report_at: int = 3, clock=time.time):
+        super().__init__()
+        self.label, self.max_epochs, self.echo, self.folds_total, self.report_at, self.clock = label, max_epochs, echo, folds_total, report_at, clock
+        self.start = clock()
+        self.per_epoch: float | None = None
+
+    def write(self, s: str) -> int:
+        hit = re.match(r"Epoch: (\d+),", s)
+        if hit:
+            n = int(hit.group(1))
+            elapsed = self.clock() - self.start
+            if n == self.report_at:
+                self.per_epoch = elapsed / n
+                fold_h = self.per_epoch * self.max_epochs / 3600
+                self.echo(f"[progress] {self.label}: {self.per_epoch:.0f} s per epoch (mean of the first {n}, validation included). "
+                          f"Worst case, no early stop ({self.max_epochs} epochs): {fold_h:.1f} h per fold, {fold_h * self.folds_total:.1f} h for "
+                          f"{self.folds_total} folds.")
+            elif n % 10 == 0:
+                self.echo(f"[progress] {self.label}: epoch {n}, {elapsed / 60:.0f} min so far")
+        return super().write(s)
+
+
 class CrossCheckError(AssertionError):
     """Our scorer and pyKT's own `wandb_predict.py` disagree about a checkpoint's test AUC."""
 
@@ -593,7 +621,9 @@ def run_pykt_model(name: str, config_path, dataset: str, fold: int, work_dir, ep
     ckpt.mkdir(parents=True, exist_ok=True)
     n_epochs = epochs or PYKT_TRAIN["num_epochs"]
     t0 = time.time()
-    with contextlib.redirect_stdout(io.StringIO()) as log:
+    real_stdout = sys.stdout
+    progress = EpochProgress(f"{dataset} {name} fold {fold}", n_epochs, echo=lambda m: print(m, file=real_stdout, flush=True))
+    with contextlib.redirect_stdout(progress) as log:
         train_model(model, train_loader, valid_loader, n_epochs, opt, str(ckpt), None, None, save_model=True)
     seconds = time.time() - t0
     (ckpt / "train.log").write_text(log.getvalue())

@@ -142,7 +142,8 @@ def drive(a) -> None:
         from glasskt import pykt_adapter as pa
 
         pa.clear_processed(p["work"], RAW_NAMES[a.dataset])
-        p["out"].unlink(missing_ok=True)
+        if a.out is None:   # the default smoke file is always rebuilt; a file named with --out (the notebook's, one call per model) is kept
+            p["out"].unlink(missing_ok=True)
     base = [sys.executable, "-W", "ignore", str(Path(__file__).resolve()), "--dataset", a.dataset, "--device", a.device]
     base += ["--smoke"] if a.smoke else []
     base += ["--raw", str(a.raw)] if a.raw else []

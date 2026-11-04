@@ -334,6 +334,21 @@ def test_assist2015_has_one_concept_per_row_no_questions_and_zero_repeat_rows(tm
         assert results[name]["hyperparams"]["pykt_crosscheck"]["scorer_vs_pykt_all_rows"] < 1e-4
 
 
+def test_epoch_progress_reports_the_time_per_epoch_and_the_projection_after_epoch_3():
+    now = [1000.0]
+    echoed = []
+    progress = pa.EpochProgress("assist2015 akt fold 0", 200, echo=echoed.append, clock=lambda: now[0])
+    for epoch in range(1, 13):
+        now[0] += 250.0                                    # 250 s per epoch
+        print(f"Epoch: {epoch}, validauc: 0.7, validacc: 0.7, best epoch: 1", file=progress)
+        print("            testauc: 0.7, testacc: 0.7", file=progress)     # pyKT's second line per epoch is not an epoch
+    assert len(echoed) == 2                                # the epoch 3 report, then the epoch 10 heartbeat
+    assert echoed[0] == ("[progress] assist2015 akt fold 0: 250 s per epoch (mean of the first 3, validation included). "
+                         "Worst case, no early stop (200 epochs): 13.9 h per fold, 69.4 h for 5 folds.")
+    assert echoed[1] == "[progress] assist2015 akt fold 0: epoch 10, 42 min so far"
+    assert progress.per_epoch == 250.0 and "Epoch: 12," in progress.getvalue()      # the output is still kept for train.log
+
+
 def test_each_dataset_has_its_own_pykt_columns_and_user_column():
     assert set(pa.PYKT_COLUMNS) == set(pa.USER_COLUMN) == {"assist2009", "assist2015", "assist2017"}
     assert all(pa.USER_COLUMN[d] in cols for d, cols in pa.PYKT_COLUMNS.items())

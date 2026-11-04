@@ -254,3 +254,11 @@ def test_a_partial_dataset_is_called_incomplete_by_name(tmp_path):
     assert "ASSIST2015 is **incomplete**: folds run: BKT 1 of 5, DKT 1 of 5, SAKT 1 of 5, GlassKT 1 of 5; not run: DKVMN, AKT." in text
     assert "ASSIST2009 is **incomplete**" not in text and "Synthetic is" not in text
     assert "n/a" in [l for l in text.splitlines() if l.startswith("| AKT")][0]
+    assert "a partial result (with one fold there is no std)" in text
+    # all five folds for the models that ran, two models not run: the note says so without the one-fold remark
+    full = tmp_path / "missing_models.csv"
+    df[~((df["dataset"] == "assist2015") & df["model"].isin(["dkvmn", "akt"]))].to_csv(full, index=False)
+    cli.cmd_report(type("A", (), {"results": str(full), "summary": str(tmp_path / "s2.csv"), "table": str(tmp_path / "t2.md"), "figure": str(tmp_path / "f2.png")})())
+    text2 = (tmp_path / "t2.md").read_text()
+    assert "ASSIST2015 is **incomplete**: not run: DKVMN, AKT. Only the models that were run are compared; the others are n/a." in text2
+    assert "one fold there is no std" not in text2

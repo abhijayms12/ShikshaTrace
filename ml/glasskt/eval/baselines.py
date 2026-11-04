@@ -230,7 +230,9 @@ def incomplete_note(summary: pd.DataFrame, folds: int = 5) -> str:
             text = f"{DATASET_LABEL.get(d, d)} is **incomplete**"
             text += f": folds run: {', '.join(partial)}" if partial else ""
             text += f"{'; ' if partial else ': '}not run: {', '.join(missing)}" if missing else ""
-            parts.append(text + ". Its row is a partial result (with one fold there is no std), not a finished comparison.")
+            tail = ("Its row is a partial result (with one fold there is no std), not a finished comparison." if partial
+                    else "Only the models that were run are compared; the others are n/a.")
+            parts.append(text + ". " + tail)
     return "\n" + " ".join(parts) + "\n" if parts else ""
 
 
