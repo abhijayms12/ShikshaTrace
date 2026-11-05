@@ -43,7 +43,8 @@ are recorded per row in `results/baselines.csv` (`hyperparams_json`). **ASSIST20
 | `figures/baselines_auc.png` | grouped bars of AUC with std error bars |
 
 Status (`results/baselines_table.md`): **synthetic and ASSIST2009 are complete** (6 models x 5 folds); **ASSIST2015 is incomplete**: BKT, DKT, SAKT
-and GlassKT have all 5 folds (run on the Mac), DKVMN and AKT are not run yet (they need a GPU, see below); ASSIST2017 was skipped (no access approval). ASSIST2009 was run partly on the Mac
+and GlassKT have all 5 folds (run on the Mac), DKVMN and AKT have **fold 0 only** (run on a Colab T4, merged with `scripts/merge_colab_results.py`; folds 1 to 4 still to run);
+ASSIST2017 was skipped (no access approval). ASSIST2009 was run partly on the Mac
 (fold 0: CPU and Apple MPS) and partly on a Colab T4 (folds 1 to 4, CUDA); the metrics do not move with the device (fold-to-fold std at most 0.003 AUC).
 
 ASSIST2009 has 9,448 repeat rows among its 61,716 scored targets (15%): pyKT expands a multi-skill question into one row per skill, and on a
@@ -67,9 +68,9 @@ fold 0: about 65 for DKVMN, up to 200 for AKT):
 | AKT | about 13.8 h |
 | total, 5 folds | **about 88 h** |
 
-That is far over the 6 hour budget, so DKVMN and AKT were not run locally. They go to Colab (next section; `FOLDS = [0]`, then the other folds, one per session);
-on a T4 ASSIST2009 took about 25 min per AKT fold, so ASSIST2015 should be a few hours per model and fold at most (an estimate; the notebook prints the real
-time per epoch after epoch 3).
+That is far over the 6 hour budget, so DKVMN and AKT were not run locally. They run on Colab (next section). **Measured on a T4, fold 0:** DKVMN 1,474 s wall
+(24.6 min, AUC 0.7208), AKT 3,478 s wall (58 min, AUC 0.7208); the remaining 4 folds should therefore take about 1.6 h (DKVMN) plus 3.9 h (AKT), about 5.5 h of T4
+time in total (an estimate from fold 0; the number of epochs can differ by fold). Run them with `FOLDS = [1]`, `[2]`, and so on, one fold per session, then merge each CSV.
 
 How each model is run:
 
