@@ -197,6 +197,19 @@ lr 1e-4 matches the default but needs about three times the epochs; a larger hid
 screening threshold (2 standard errors and 0.005 AUC). **lr 1e-5 hit the 50-epoch cap in all 5 folds**, so that row says what the learning rate gives within the fixed
 budget, not what it gives at convergence (`max_epochs` was not raised). With 5 folds and one seed this is a screen, not a significance test.
 
+## Limitations to state in the report (handbook: "Known limitations")
+
+- **Circular evaluation.** GlassKT is calibrated on synthetic students, and PathForge trains inside a GlassKT-driven simulator, so those results hold inside our
+  simulation. The synthetic comparison favours GlassKT (AUC 0.6640 against 0.6388 for the best other model) because the generator has the prerequisite structure
+  GlassKT is built around. On real data there is no such advantage: GlassKT is at parity with DKT on ASSIST2009 without repeat rows (0.7562 against 0.7536) and on
+  ASSIST2015 (0.7263 against 0.7268, inside the fold std), and behind the pyKT models on ASSIST2009 all targets (a leakage artifact, see the table footnote).
+- **The bottleneck is reliable for the asked concept only.** Prerequisite blame is not supported (faithfulness section; recovery results in CLAUDE.md): read a
+  bottleneck other than the asked concept as a hint. The faithfulness check holds for this simulator only.
+- **ASSISTments runs are concept level with no prerequisites and difficulty 0**, so they test the transformer and the mastery head, not the structured attribution.
+  ASSIST2017 was not run. pyKT scores repeat rows of multi-skill questions on which its neural models can read the previous row's answer, so use the "no repeat rows" AUC.
+- **Sensitivity is a screen:** 5 folds, one seed, synthetic data only, and the lr 1e-5 row is limited by the 50-epoch cap.
+- **Mixed devices:** ASSIST2009 fold 0 and the ASSIST2015 fast models ran on a Mac, the rest on a Colab T4. The metrics do not move with the device (fold std at most 0.003 AUC).
+
 ## Explainability faithfulness (handbook, Member 1 page)
 
 `make faithfulness` (`eval/faithfulness.py`) measures, on the wrong verified answers of test fold 0, how much the predicted pass probability of the item
