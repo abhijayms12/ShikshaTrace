@@ -182,3 +182,40 @@ pyKT quirks handled in `glasskt.pykt_adapter` (the models and the data are not c
 its data loader, tuple user ids under pandas 2, stray bytes in ASSIST2009, `timeTaken` written as `778000.0` for ASSIST2017 (its own reader
 rejects it), its loss casting to `.double()` (unsupported on Apple MPS; float32 BCE is used there), and its `.pkl` caches (deleted before each run).
 `vendor/pykt_wandb_predict.py` is pyKT's own `wandb_predict.py` at v0.0.38, unedited (`vendor/README.md`).
+
+## Hyperparameter sensitivity (handbook, Member 1 page)
+
+`make hparam` (or `python eval/hparam_sensitivity.py run` then `report`) trains GlassKT on the synthetic set with one setting changed at a time
+from the default (lr 1e-3, hidden 64, dropout 0.2, decay init 0.1), 5 folds each, through the same code path as the baselines. The full grid is skipped, as the
+handbook says. The default reproduces the five synthetic GlassKT rows of `results/baselines.csv` exactly (the run aborts if it does not). Outputs:
+`results/hparam_sensitivity.csv` (one row per run), `results/hparam_sensitivity_summary.csv`, `results/hparam_sensitivity.md` and
+`figures/hparam_sensitivity.png`. The decay values (0.01 and 1.0) are our choice: the handbook names none.
+
+Test AUC, mean over 5 folds (default 0.6640): lr 1e-4 0.6640, lr 1e-5 0.6465, hidden 128 0.6612, hidden 256 0.6580, dropout 0.5 0.6664, decay init 0.01 0.6641,
+decay init 1.0 0.6434. Reading: the default is at or near the best everywhere. A strong initial decay (1.0) costs about 0.02 AUC, while 0.01 and 0.1 are the same;
+lr 1e-4 matches the default but needs about three times the epochs; a larger hidden size does not help (256 is 0.006 worse); dropout 0.5 gains 0.0024, below the
+screening threshold (2 standard errors and 0.005 AUC). **lr 1e-5 hit the 50-epoch cap in all 5 folds**, so that row says what the learning rate gives within the fixed
+budget, not what it gives at convergence (`max_epochs` was not raised). With 5 folds and one seed this is a screen, not a significance test.
+
+## Explainability faithfulness (handbook, Member 1 page)
+
+`make faithfulness` (`eval/faithfulness.py`) measures, on the wrong verified answers of test fold 0, how much the predicted pass probability of the item
+just answered wrong rises when the mastery of the named bottleneck c* is set to 1.0, against setting a random concept to 1.0. Outputs:
+`results/faithfulness_fold0.csv` (one row per item and rule) and `results/faithfulness_fold0.md` (all tables, with 95% bootstrap CIs).
+
+**The literal number is true by construction and is not evidence.** The head reads only the required concepts R, so a concept outside R changes the
+prediction by exactly 0, and the deployed rule blames the asked concept (always in R) on 98% of items. The literal gap is +0.488 (gated rule, deployed) and
++0.418 (plain margin rule). The report therefore adds controls (a random candidate, a random required concept, an oracle) and a **generator-side check** that
+uses the simulator's true state and `p_correct_fn`, never the model:
+
+| fold 0, n = 4,444 per rule | gated (deployed) | margin (plain) |
+|---|---|---|
+| true pass-probability rise from fixing c* (random concept) | +0.256 (+0.001) | +0.243 (+0.002) |
+| true rise from fixing the generator's true bottleneck | +0.271 | +0.271 |
+| c* equals the true bottleneck | 81.3% | 74.9% |
+| when the truth is a prerequisite (824 items): c* equals it | 2.3% | 27.3% |
+
+So blaming c* really does raise the true pass probability, but c* names the true bottleneck about as often as always blaming the asked concept (81.5%), and
+prerequisite blame is not supported: the deployed rule is worse than random there, and the plain margin rule is better but blames a concept outside R on 17.7% of items
+(delta 0 by construction). This agrees with the recovery results in CLAUDE.md. It holds for this simulator only, which shares the model's softmin structure; it
+says nothing about real students. The CSV is for test fold 0 with the committed weights (trained on fold 0); another fold would need weights trained on it.

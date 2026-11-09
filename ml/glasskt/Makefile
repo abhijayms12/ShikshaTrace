@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: install test synth train train-free recovery train-w200 diag sweep calibration recency bench
+.PHONY: install test synth train train-free recovery train-w200 diag sweep calibration recency bench hparam faithfulness
 
 install:
 	$(PYTHON) -m pip install -e ".[train,eval]" pytest
@@ -49,6 +49,17 @@ calibration:
 # baseline on forgetting-free L=200 data into results/tmp, then writes results/recency_diag.md.
 recency:
 	$(PYTHON) eval/recency_diag.py
+
+# Handbook items (Member 1 page). Hyperparameter sensitivity: default + 7 one-at-a-time variants x 5 folds on the synthetic
+# set (about 6 minutes), resumable -> results/hparam_sensitivity*.{csv,md}, figures/hparam_sensitivity.png. Needs `make synth`.
+hparam:
+	$(PYTHON) eval/hparam_sensitivity.py run
+	$(PYTHON) eval/hparam_sensitivity.py report
+
+# Faithfulness of the bottleneck c* on test fold 0 with the committed weights (needs `make synth`):
+# results/faithfulness_fold0.{csv,md}.
+faithfulness:
+	$(PYTHON) eval/faithfulness.py
 
 # GlassKTEngine latency, 1,000 calls with a 50-step history -> results/engine_latency.json.
 # Exits 1 if either path has P95 >= 10 ms.
