@@ -30,9 +30,10 @@ make train-free # ablation with the free prediction head
 
 ## Baselines (the handbook metrics table)
 
-BKT, DKT, DKVMN, SAKT, AKT and GlassKT on a synthetic set and on ASSIST2009 / ASSIST2017: AUC, ACC, F1 and RMSE,
+BKT, DKT, DKVMN, SAKT, AKT and GlassKT on a synthetic set and on ASSIST2009 / ASSIST2015: AUC, ACC, F1 and RMSE,
 5 folds, concept level. **No model was tuned**: every model runs with its own defaults, and the exact hyperparameters
-are recorded per row in `results/baselines.csv` (`hyperparams_json`).
+are recorded per row in `results/baselines.csv` (`hyperparams_json`). **ASSIST2017 was planned and skipped**: it needs an access approval
+(request form on the ASSISTments data page) that was not obtained; the script still supports it (`--dataset assist2017`) if the file is ever provided.
 
 | file | what |
 |---|---|
@@ -40,6 +41,38 @@ are recorded per row in `results/baselines.csv` (`hyperparams_json`).
 | `results/baselines_summary.csv` | mean and sample standard deviation (over folds) per dataset and model |
 | `results/baselines_table.md` | the paper-ready table, best per column in bold |
 | `figures/baselines_auc.png` | grouped bars of AUC with std error bars |
+
+Status (`results/baselines_table.md`): **synthetic, ASSIST2009 and ASSIST2015 are complete** (6 models x 5 folds each); ASSIST2017 was skipped (no access approval).
+ASSIST2009 was run partly on the Mac (fold 0: CPU and Apple MPS) and partly on a Colab T4 (folds 1 to 4, CUDA). ASSIST2015 BKT, DKT, SAKT and GlassKT ran on the Mac
+and DKVMN and AKT on a Colab T4 (merged with `scripts/merge_colab_results.py`). The metrics do not move with the device (fold-to-fold std at most 0.003 AUC).
+
+ASSIST2009 has 9,448 repeat rows among its 61,716 scored targets (15%): pyKT expands a multi-skill question into one row per skill, and on a
+repeat row a pyKT neural model can read the same question's answer from the row before it. **The table therefore leads with the AUC without
+repeat rows**; the all-targets columns are secondary and marked with a dagger. Without repeat rows (mean of 5 folds): GlassKT 0.7562, DKT 0.7536,
+DKVMN 0.7462, AKT 0.7456, SAKT 0.7280, BKT 0.7167; on all targets DKT leads (0.8231) because DKT, DKVMN and AKT gain about 0.07 AUC from the repeat
+rows (SAKT 0.024), while GlassKT and BKT barely move. GlassKT's margin over DKT without repeat rows (0.0026) is small (fold std at most 0.003),
+so read it as parity. ASSIST2015 has one concept per row and no question ids, so it has **0 repeat rows** (counted in the train+valid and test files,
+`processed.json`), and `auc` equals `auc_pykt` for the pyKT models. No model was tuned. The pyKT cross-check agrees with our scorer to 5e-7 AUC on every pyKT run.
+
+ASSIST2015 fast four on the Mac, 5 folds (mean wall time per run, measured): BKT 271 s (CPU), DKT 101 s, SAKT 210 s, GlassKT 241 s (Apple MPS); 1.14 h for the 20
+runs. All 20 scored the same 134,592 targets per fold (98,706 positive), and `auc` equals `auc_pykt` exactly for DKT and SAKT in every fold.
+
+DKVMN and AKT on the Mac CPU, projected from one measured epoch (validation included: DKVMN 201 s, AKT 248 s; epoch counts taken from ASSIST2009
+fold 0: about 65 for DKVMN, up to 200 for AKT):
+
+| per fold | time |
+|---|---|
+| BKT, DKT, SAKT, GlassKT | 0.23 h (measured) |
+| DKVMN | about 3.6 h |
+| AKT | about 13.8 h |
+| total, 5 folds | **about 88 h** |
+
+That is far over the 6 hour budget, so DKVMN and AKT were not run locally. They ran on a Colab T4 (next section) and the rows were merged with the validation script
+(same 134,592 targets as the local folds, `auc` equals `auc_pykt` exactly, our scorer within 4e-7 of pyKT's on the same rows). **Measured on the T4 (wall time):**
+DKVMN 1,474 s for fold 0 and 382 to 408 s for folds 1 to 4 (0.85 h in total); AKT 3,478 s for fold 0 and 756 to 871 s for folds 1 to 4 (1.88 h in total). Fold 0 was
+much slower than the others; the cause was not investigated. All of it is far below the Mac CPU projection above. ASSIST2015 AUC, mean of 5 folds: DKT 0.7268, GlassKT 0.7263, DKVMN 0.7215, AKT 0.7204,
+SAKT 0.7084, BKT 0.6990. GlassKT is 0.0005 behind DKT, inside the fold std (0.0004 and 0.0008), so read it as parity; there are no repeat rows on this dataset, so
+there is no leakage caveat here.
 
 How each model is run:
 
@@ -90,35 +123,60 @@ Run ASSISTments locally (one script, `scripts/run_assist_baselines.py`; the Cola
 
 ```bash
 cd ml/glasskt
-# raw files (gitignored): data/raw/assist2009/skill_builder_data_corrected_collapsed.csv
-#                         data/raw/assist2017/anonymized_full_release_competition_dataset.csv   (access request, see below)
+# raw files (gitignored, names as in pyKT's dname2paths):
+#   data/raw/assist2009/skill_builder_data_corrected_collapsed.csv
+#   data/raw/assist2015/2015_100_skill_builders_main_problems.csv     (Drive id 0B_hO8cnpcIMgUGZzRnh3bHJrSjQ, linked from the ASSISTments 2015 page)
 python scripts/run_assist_baselines.py --dataset assist2009 --smoke      # 2% of the users, fold 0, 1 epoch: minutes, separate directories
 python scripts/run_assist_baselines.py --dataset assist2009              # 6 models x 5 folds, resumable
-python scripts/run_assist_baselines.py --dataset assist2017 --fold 0     # fold 0 first to time it, then --fold 1 2 3 4
+python scripts/run_assist_baselines.py --dataset assist2015 --fold 0     # fold 0 first to time it, then --fold 1 2 3 4
 python eval/baselines.py report                                          # summary csv, table.md and figures/baselines_auc.png
 ```
 
 The script flags are `--dataset`, `--model` (default all six), `--fold` (default 0 to 4) and `--smoke`; `--device auto` picks CUDA, else
-Apple MPS, else CPU. Each (model, fold) runs in its own process, watched for memory (`--mem-limit-mb`, default 9500; DKVMN at pyKT's
-batch size 256 needs about 6 GB), and `caffeinate` keeps the Mac awake while it runs. Rows are appended to `results/baselines.csv` as each finishes and
+Apple MPS, else CPU (on a Mac DKVMN and AKT run on the CPU: at pyKT's batch size 256 they need more than 10 GiB of Metal memory, and about 9 GB of RAM on the CPU).
+Each (model, fold) runs in its own process, watched for memory (`--mem-limit-mb`, default 11000), and `caffeinate` keeps the Mac awake while it
+runs (not on battery with the lid closed: it slept once overnight, so plug in). Rows are appended to `results/baselines.csv` as each finishes and
 skipped on the next call, so an interrupted run resumes. The processed data goes to `data/processed/<dataset>` (gitignored), one fresh directory per dataset;
 it is rebuilt, never reused, if the raw file or any setting changed. A smoke run uses `data/processed/<dataset>_smoke` and
 `results/tmp/smoke_baselines.csv`, deletes what an earlier smoke run left, and never touches the full-run files. The wall time of every run is
 logged and stored in `hyperparams_json.wall_seconds`.
 
-Run ASSISTments on Colab with a T4 (`notebooks/baselines_pykt.ipynb`, which calls the same script):
+Run chosen models on Colab with a T4 (`notebooks/baselines_pykt.ipynb`, which calls the same script). The notebook has a **parameters cell**:
+
+```python
+DATASET = "assist2015"          # assist2009 or assist2015
+MODELS = ["dkvmn", "akt"]       # any of bkt, dkt, dkvmn, sakt, akt, glasskt
+FOLDS = [0]                     # 0 to 4
+SMOKE = False                   # True: 2% of the users, 1 epoch, a few minutes
+```
 
 1. In Colab add a secret `GITHUB_TOKEN` (read-only access to this private repo) and enable notebook access; choose Runtime > T4 GPU.
-2. Open the notebook from GitHub (branch `m1/baselines`) or upload it, and run the cells in order. The install cell pins the packages above
-   (restart the session if Colab asks, then run again from the top).
-3. ASSIST2009 downloads automatically. ASSIST2017 needs an access request at
-   <https://sites.google.com/view/assistmentsdatamining/dataset>; put `anonymized_full_release_competition_dataset.csv` in Drive at
-   `MyDrive/glasskt_baselines/raw/assist2017/` (or paste a Drive file id into `GDRIVE_IDS`). Without it the notebook skips ASSIST2017.
-4. Rows are appended to `results/baselines.csv` after every model and mirrored to `MyDrive/glasskt_baselines/`; if Colab disconnects,
-   rerun the notebook and it resumes. The raw files live on Drive.
-5. The last cells write the summary, table and figure and download them; commit them over the files in `results/` and `figures/`.
+2. Upload `notebooks/baselines_pykt.ipynb` (File > Upload notebook; it is on branch `m1/assist2015`). Set the parameters, then run the cells in order. The
+   first run asks for Google Drive access. The install cell pins the packages above (restart the session if Colab asks, then run again from the top).
+3. Raw data is read from `MyDrive/glasskt_baselines/raw/<dataset>/` (ASSIST2015: `2015_100_skill_builders_main_problems.csv`) and downloaded
+   there from its public Drive link if missing. ASSIST2017 is not part of the plan (access approval was not obtained).
+4. Run `SMOKE = True` first (a few minutes) to check the setup, then the real run. After **epoch 3** of every pyKT model the run prints the time per epoch
+   and the worst-case time for 5 folds (pyKT stops early after 10 epochs without improvement, so the real time is usually shorter).
+5. Rows go to `results/colab_<dataset>.csv` and are copied to `MyDrive/glasskt_baselines/colab_<dataset>.csv` **after every model**. If Colab
+   disconnects, rerun the notebook: it resumes from the file on Drive and skips finished rows. DKVMN and AKT on ASSIST2015 are hours per fold, so run
+   one fold per session (`FOLDS = [0]`, then `[1]`, and so on).
+6. The last cell lists the rows and downloads the CSV. On the laptop validate and merge it:
 
-Smoke test of the notebook: `BASELINES_SMOKE=1` runs 2% of ASSIST2009, one fold, one epoch (`data/processed/assist2009_smoke`, `results/tmp/`, not committed).
+```bash
+cd ml/glasskt
+python scripts/merge_colab_results.py ~/Downloads/colab_assist2015.csv --dry-run   # validate only
+python scripts/merge_colab_results.py ~/Downloads/colab_assist2015.csv             # validate, then append to results/baselines.csv
+python eval/baselines.py report                                                    # summary, table and figure
+```
+
+`scripts/merge_colab_results.py` merges nothing unless every row passes: the right columns, known datasets, models and folds, finite metrics in
+0 to 1, no duplicate (dataset, model, fold) in the Colab file, no key that already exists in `results/baselines.csv` with different values (an
+identical row is skipped), the scored targets (`n_targets`, `n_positive`, `n_repeat_rows`) equal to those of the local run of the same dataset and
+fold (so every fold must first have run locally), and for the pyKT models an `auc_pykt` within 0.001 of `auc` (on a dataset with repeat rows, where the
+shared targets differ from pyKT's rows by design, the strict check is our scorer on all rows pyKT scores against pyKT's own AUC). It lists every
+problem, not just the first.
+
+Smoke test of the notebook on the laptop: set `SMOKE = True` and run it (`data/processed/<dataset>_smoke`, `results/tmp/`, not committed).
 
 pyKT quirks handled in `glasskt.pykt_adapter` (the models and the data are not changed): the `turtle` import, `torch.cuda` tensors in
 its data loader, tuple user ids under pandas 2, stray bytes in ASSIST2009, `timeTaken` written as `778000.0` for ASSIST2017 (its own reader

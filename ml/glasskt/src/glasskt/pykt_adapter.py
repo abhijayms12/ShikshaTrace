@@ -48,8 +48,9 @@ VENDORED_PREDICT = Path(__file__).resolve().parents[2] / "vendor" / "pykt_wandb_
 AUC_TOLERANCE = 1e-3     # our scorer against pyKT's own: a bigger gap fails the run
 # The columns pyKT's ASSIST preprocessing reads; the copy it works on keeps only these (pyKT never looks at the others).
 PYKT_COLUMNS = {"assist2009": ["order_id", "user_id", "problem_id", "skill_id", "correct"],
+                "assist2015": ["user_id", "log_id", "sequence_id", "correct"],   # one concept (sequence_id) per row, no question ids
                 "assist2017": ["studentId", "skill", "problemId", "startTime", "timeTaken", "correct"]}
-USER_COLUMN = {"assist2009": "user_id", "assist2017": "studentId"}
+USER_COLUMN = {"assist2009": "user_id", "assist2015": "user_id", "assist2017": "studentId"}
 BKT_DEFAULTS = {"library": "pyBKT", "num_fits": 1, "seed": SEED, "parallel": False, "model": "standard BKT (prior, learn, slip, guess), pyBKT defaults"}
 
 
@@ -66,9 +67,9 @@ def ensure_pykt() -> types.ModuleType:
 
     if not torch.cuda.is_available():  # the loader builds tensors with torch.cuda.FloatTensor, which needs a GPU
         loader.FloatTensor, loader.LongTensor = torch.FloatTensor, torch.LongTensor
-    from pykt.preprocess import assist2009_preprocess, assist2017_preprocess
+    from pykt.preprocess import assist2009_preprocess, assist2015_preprocess, assist2017_preprocess
 
-    for module in (assist2009_preprocess, assist2017_preprocess):
+    for module in (assist2009_preprocess, assist2015_preprocess, assist2017_preprocess):
         module.write_txt = _write_txt_plain_ids(module.write_txt)
     return pykt
 
@@ -279,6 +280,15 @@ def _id_range(csv_path, column: str) -> tuple[int, int, int]:
     return lo, hi, pad
 
 
+def _count_repeat_rows(csv_path) -> int:
+    """Number of rows flagged `is_repeat == 1` (pyKT's extra rows for the further concepts of a multi-skill question)."""
+    total = 0
+    for chunk in pd.read_csv(csv_path, usecols=["is_repeat"], chunksize=20000):
+        vals = np.array(",".join(chunk["is_repeat"].astype(str)).split(","), dtype=np.float64)
+        total += int((vals == 1).sum())
+    return total
+
+
 def index_report(config_path, dataset: str) -> dict:
     """Largest concept and question id in ALL the sequence files (train+valid, test, test windows) against `num_c` / `num_q` in
     data_config.json. Raises if a real id would fall outside an embedding table sized from the config (ids must be 0..num - 1)."""
@@ -289,8 +299,10 @@ def index_report(config_path, dataset: str) -> dict:
         if not name or not (dpath / name).exists():
             continue
         entry = {}
+        columns = pd.read_csv(dpath / name, nrows=1).columns
+        entry["repeat_rows"] = _count_repeat_rows(dpath / name) if "is_repeat" in columns else 0   # rows pyKT added for a multi-skill question
         for col, num in (("concepts", cfg["num_c"]), ("questions", cfg["num_q"])):
-            if col not in pd.read_csv(dpath / name, nrows=1).columns:
+            if col not in columns:
                 continue
             lo, hi, pad = _id_range(dpath / name, col)
             entry[col] = {"min": lo, "max": hi, "padding": pad}
@@ -299,6 +311,8 @@ def index_report(config_path, dataset: str) -> dict:
                                  f" = {num} (valid 0..{num - 1}). The config does not belong to these files (a smoke run's config?)")
         report["files"][name] = entry
     report["max_concept_id"] = max(e["concepts"]["max"] for e in report["files"].values() if "concepts" in e)
+    # the windows file repeats every test row once per window, so the repeat count is over the train+valid and test files
+    report["repeat_rows"] = {name: e["repeat_rows"] for name, e in report["files"].items() if name != cfg.get("test_window_file")}
     return report
 
 
@@ -486,6 +500,34 @@ def pykt_predict(model, loader, name: str, device: str) -> list[tuple[np.ndarray
     return parts
 
 
+class EpochProgress(io.StringIO):
+    """Stands in for stdout while pyKT trains: keeps its output (for train.log) and watches for its per-epoch line
+    `Epoch: N, validauc: ...`. After epoch `report_at` it echoes the time per epoch (mean over the epochs so far, validation included)
+    and the projected time with no early stopping, per fold and for `folds_total` folds; then a one-line heartbeat every 10 epochs.
+    pyKT stops early (patience 10), so the projection is a worst case: ASSIST2009 DKVMN stopped near epoch 65, AKT ran about 200."""
+
+    def __init__(self, label: str, max_epochs: int, echo=print, folds_total: int = 5, report_at: int = 3, clock=time.time):
+        super().__init__()
+        self.label, self.max_epochs, self.echo, self.folds_total, self.report_at, self.clock = label, max_epochs, echo, folds_total, report_at, clock
+        self.start = clock()
+        self.per_epoch: float | None = None
+
+    def write(self, s: str) -> int:
+        hit = re.match(r"Epoch: (\d+),", s)
+        if hit:
+            n = int(hit.group(1))
+            elapsed = self.clock() - self.start
+            if n == self.report_at:
+                self.per_epoch = elapsed / n
+                fold_h = self.per_epoch * self.max_epochs / 3600
+                self.echo(f"[progress] {self.label}: {self.per_epoch:.0f} s per epoch (mean of the first {n}, validation included). "
+                          f"Worst case, no early stop ({self.max_epochs} epochs): {fold_h:.1f} h per fold, {fold_h * self.folds_total:.1f} h for "
+                          f"{self.folds_total} folds.")
+            elif n % 10 == 0:
+                self.echo(f"[progress] {self.label}: epoch {n}, {elapsed / 60:.0f} min so far")
+        return super().write(s)
+
+
 class CrossCheckError(AssertionError):
     """Our scorer and pyKT's own `wandb_predict.py` disagree about a checkpoint's test AUC."""
 
@@ -579,7 +621,9 @@ def run_pykt_model(name: str, config_path, dataset: str, fold: int, work_dir, ep
     ckpt.mkdir(parents=True, exist_ok=True)
     n_epochs = epochs or PYKT_TRAIN["num_epochs"]
     t0 = time.time()
-    with contextlib.redirect_stdout(io.StringIO()) as log:
+    real_stdout = sys.stdout
+    progress = EpochProgress(f"{dataset} {name} fold {fold}", n_epochs, echo=lambda m: print(m, file=real_stdout, flush=True))
+    with contextlib.redirect_stdout(progress) as log:
         train_model(model, train_loader, valid_loader, n_epochs, opt, str(ckpt), None, None, save_model=True)
     seconds = time.time() - t0
     (ckpt / "train.log").write_text(log.getvalue())

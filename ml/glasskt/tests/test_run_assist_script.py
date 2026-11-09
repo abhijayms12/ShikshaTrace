@@ -36,6 +36,9 @@ def test_a_smoke_run_never_shares_a_directory_or_a_results_file_with_a_full_run(
     assert full["out"].name == "baselines.csv" and "tmp" in smoke["out"].parts
     assert full["raw"].name == "anonymized_full_release_competition_dataset.csv" and full["raw"].parent.name == "assist2017"
     assert script.paths(parse("--dataset", "assist2009"))["raw"].name == "skill_builder_data_corrected_collapsed.csv"
+    p15 = script.paths(parse("--dataset", "assist2015"))     # pyKT's dname2paths: data/assist2015/2015_100_skill_builders_main_problems.csv
+    assert p15["raw"].name == "2015_100_skill_builders_main_problems.csv" and p15["raw"].parent.name == "assist2015"
+    assert p15["work"].name == "assist2015" and script.paths(parse("--dataset", "assist2015", "--smoke"))["work"].name == "assist2015_smoke"
 
 
 def test_defaults_run_every_model_and_fold_and_epochs_are_for_smoke_runs_only():

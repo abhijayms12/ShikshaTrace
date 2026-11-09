@@ -184,3 +184,81 @@ def test_figure_is_written(tmp_path):
     path = tmp_path / "fig" / "auc.png"
     cli.plot_auc(cli.summarise(fake_results()), path)
     assert path.stat().st_size > 5000
+
+
+def results_with_repeat_rows():
+    """ASSIST2009-like rows (15% repeat rows; the neural pyKT models gain on them, GlassKT and BKT do not), plus an ASSIST2015-like
+    dataset without any, plus synthetic."""
+    df = fake_results()
+    df = df[df["dataset"] != "assist2009"]
+    rng = np.random.default_rng(1)
+    rows = []
+    for dataset, repeats in (("assist2009", 9000), ("assist2015", 0)):
+        for i, model in enumerate(MODELS):
+            for fold in range(5):
+                nr = 0.70 + 0.01 * i + rng.normal(0, 0.001)
+                leak = 0.07 if model in ("dkt", "dkvmn", "sakt", "akt") and repeats else 0.0
+                scoring = {"n_targets": 60000, "n_positive": 40000, "n_repeat_rows": repeats}
+                if repeats:
+                    scoring["auc_without_repeat_rows"] = round(nr, 6)
+                rows.append({"dataset": dataset, "model": model, "fold": fold, "auc": nr + leak, "acc": 0.7, "f1": 0.8,
+                             "rmse": 0.45 - 0.01 * i, "params": 1000, "train_seconds": 1.0, "hyperparams_json": json.dumps({"scoring": scoring})})
+    return pd.concat([df, pd.DataFrame(rows)], ignore_index=True)
+
+
+def test_a_dataset_with_repeat_rows_leads_with_the_no_repeat_auc_and_marks_the_rest():
+    s = cli.summarise(results_with_repeat_rows())
+    table = cli.paper_table(s)
+    header = table.splitlines()[0]
+    # ASSIST2009: the primary column first, then every all-targets column with a dagger; ASSIST2015 has no repeat rows, so no dagger
+    assert "| ASSIST2009 AUC (no repeat rows) | ASSIST2009 AUC (all targets)† | ASSIST2009 ACC† | ASSIST2009 F1† | ASSIST2009 RMSE† |" in header
+    assert "| ASSIST2015 AUC | ASSIST2015 ACC | ASSIST2015 F1 | ASSIST2015 RMSE" in header and "ASSIST2015 AUC (" not in header
+    assert header.index("Synthetic AUC") < header.index("ASSIST2009 AUC (no repeat") < header.index("ASSIST2015 AUC")
+    row = {l.split("|")[1].strip(): [c.strip() for c in l.split("|")[2:-1]] for l in table.splitlines()[2:]}
+    primary, all_targets = 4, 5                                           # after the four synthetic columns
+    assert "**" in row["GlassKT"][primary] and "**" not in row["DKT"][primary]            # without repeat rows GlassKT is best
+    assert "**" not in row["GlassKT"][all_targets] and "**" in row["AKT"][all_targets]    # the leak puts a neural pyKT model on top of all targets
+    r = s[(s["dataset"] == "assist2009") & (s["model"] == "dkt")].iloc[0]
+    assert r["auc_nr_mean"] == pytest.approx(r["auc_mean"] - 0.07, abs=1e-6)
+    assert np.isnan(s[s["dataset"] == "assist2015"]["auc_nr_mean"]).all() and np.isnan(s[s["dataset"] == "synthetic"]["auc_nr_mean"]).all()
+
+
+def test_the_report_writes_the_footnote_and_a_figure_of_the_primary_auc(tmp_path):
+    pytest.importorskip("matplotlib")
+    results = tmp_path / "b.csv"
+    results_with_repeat_rows().to_csv(results, index=False)
+    args = type("A", (), {"results": str(results), "summary": str(tmp_path / "s.csv"), "table": str(tmp_path / "t.md"), "figure": str(tmp_path / "f.png")})()
+    cli.cmd_report(args)
+    text = (tmp_path / "t.md").read_text()
+    assert "† **All targets include repeat rows, which leak the answer.**" in text
+    assert "On ASSIST2009, 9,000 of the 60,000 scored targets (15%) are repeat rows." in text
+    assert "ASSIST2017 was not run" in text and "second table" not in text
+    assert (tmp_path / "f.png").stat().st_size > 5000
+    assert {"auc_nr_mean", "auc_nr_std"} <= set(pd.read_csv(tmp_path / "s.csv").columns)
+    # without any repeat rows there is no footnote
+    plain = tmp_path / "plain.csv"
+    fake_results().to_csv(plain, index=False)
+    cli.cmd_report(type("A", (), {"results": str(plain), "summary": str(tmp_path / "s2.csv"), "table": str(tmp_path / "t2.md"), "figure": str(tmp_path / "f2.png")})())
+    assert "†" not in (tmp_path / "t2.md").read_text() and "incomplete" not in (tmp_path / "t2.md").read_text()
+    assert "incomplete" not in text                                          # complete data: no warning
+
+
+def test_a_partial_dataset_is_called_incomplete_by_name(tmp_path):
+    pytest.importorskip("matplotlib")
+    df = results_with_repeat_rows()
+    keep = ~((df["dataset"] == "assist2015") & (df["model"].isin(["dkvmn", "akt"]) | (df["fold"] > 0)))
+    path = tmp_path / "partial.csv"
+    df[keep].to_csv(path, index=False)
+    cli.cmd_report(type("A", (), {"results": str(path), "summary": str(tmp_path / "s.csv"), "table": str(tmp_path / "t.md"), "figure": str(tmp_path / "f.png")})())
+    text = (tmp_path / "t.md").read_text()
+    assert "ASSIST2015 is **incomplete**: folds run: BKT 1 of 5, DKT 1 of 5, SAKT 1 of 5, GlassKT 1 of 5; not run: DKVMN, AKT." in text
+    assert "ASSIST2009 is **incomplete**" not in text and "Synthetic is" not in text
+    assert "n/a" in [l for l in text.splitlines() if l.startswith("| AKT")][0]
+    assert "a partial result (with one fold there is no std)" in text
+    # all five folds for the models that ran, two models not run: the note says so without the one-fold remark
+    full = tmp_path / "missing_models.csv"
+    df[~((df["dataset"] == "assist2015") & df["model"].isin(["dkvmn", "akt"]))].to_csv(full, index=False)
+    cli.cmd_report(type("A", (), {"results": str(full), "summary": str(tmp_path / "s2.csv"), "table": str(tmp_path / "t2.md"), "figure": str(tmp_path / "f2.png")})())
+    text2 = (tmp_path / "t2.md").read_text()
+    assert "ASSIST2015 is **incomplete**: not run: DKVMN, AKT. Only the models that were run are compared; the others are n/a." in text2
+    assert "one fold there is no std" not in text2
