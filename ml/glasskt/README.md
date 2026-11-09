@@ -42,10 +42,9 @@ are recorded per row in `results/baselines.csv` (`hyperparams_json`). **ASSIST20
 | `results/baselines_table.md` | the paper-ready table, best per column in bold |
 | `figures/baselines_auc.png` | grouped bars of AUC with std error bars |
 
-Status (`results/baselines_table.md`): **synthetic and ASSIST2009 are complete** (6 models x 5 folds); **ASSIST2015 is incomplete**: BKT, DKT, SAKT
-and GlassKT have all 5 folds (run on the Mac), DKVMN and AKT have **fold 0 only** (run on a Colab T4, merged with `scripts/merge_colab_results.py`; folds 1 to 4 still to run);
-ASSIST2017 was skipped (no access approval). ASSIST2009 was run partly on the Mac
-(fold 0: CPU and Apple MPS) and partly on a Colab T4 (folds 1 to 4, CUDA); the metrics do not move with the device (fold-to-fold std at most 0.003 AUC).
+Status (`results/baselines_table.md`): **synthetic, ASSIST2009 and ASSIST2015 are complete** (6 models x 5 folds each); ASSIST2017 was skipped (no access approval).
+ASSIST2009 was run partly on the Mac (fold 0: CPU and Apple MPS) and partly on a Colab T4 (folds 1 to 4, CUDA). ASSIST2015 BKT, DKT, SAKT and GlassKT ran on the Mac
+and DKVMN and AKT on a Colab T4 (merged with `scripts/merge_colab_results.py`). The metrics do not move with the device (fold-to-fold std at most 0.003 AUC).
 
 ASSIST2009 has 9,448 repeat rows among its 61,716 scored targets (15%): pyKT expands a multi-skill question into one row per skill, and on a
 repeat row a pyKT neural model can read the same question's answer from the row before it. **The table therefore leads with the AUC without
@@ -68,9 +67,12 @@ fold 0: about 65 for DKVMN, up to 200 for AKT):
 | AKT | about 13.8 h |
 | total, 5 folds | **about 88 h** |
 
-That is far over the 6 hour budget, so DKVMN and AKT were not run locally. They run on Colab (next section). **Measured on a T4, fold 0:** DKVMN 1,474 s wall
-(24.6 min, AUC 0.7208), AKT 3,478 s wall (58 min, AUC 0.7208); the remaining 4 folds should therefore take about 1.6 h (DKVMN) plus 3.9 h (AKT), about 5.5 h of T4
-time in total (an estimate from fold 0; the number of epochs can differ by fold). Run them with `FOLDS = [1]`, `[2]`, and so on, one fold per session, then merge each CSV.
+That is far over the 6 hour budget, so DKVMN and AKT were not run locally. They ran on a Colab T4 (next section) and the rows were merged with the validation script
+(same 134,592 targets as the local folds, `auc` equals `auc_pykt` exactly, our scorer within 4e-7 of pyKT's on the same rows). **Measured on the T4 (wall time):**
+DKVMN 1,474 s for fold 0 and 382 to 408 s for folds 1 to 4 (0.85 h in total); AKT 3,478 s for fold 0 and 756 to 871 s for folds 1 to 4 (1.88 h in total). Fold 0 was
+much slower than the others; the cause was not investigated. All of it is far below the Mac CPU projection above. ASSIST2015 AUC, mean of 5 folds: DKT 0.7268, GlassKT 0.7263, DKVMN 0.7215, AKT 0.7204,
+SAKT 0.7084, BKT 0.6990. GlassKT is 0.0005 behind DKT, inside the fold std (0.0004 and 0.0008), so read it as parity; there are no repeat rows on this dataset, so
+there is no leakage caveat here.
 
 How each model is run:
 
