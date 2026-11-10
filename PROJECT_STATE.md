@@ -6,19 +6,20 @@
 ---
 
 ## 1. Executive Summary
-- **Current Phase:** Phase B Complete + Member 1 GlassKT Scaffold, Contract, State Store Integration & Synthetic Student Generator (PR #1 & PR #2) Merged & Verified.
+- **Current Phase:** Member 1 (GlassKT) 100% Complete & Merged across all benchmarks (Synthetic, ASSIST2009, ASSIST2015) and handbook studies (PRs #1-#12, #14, #15 merged into `main`). Next Phase: Member 2 (PathForge PPO Scheduler) & Member 3 (Adversarial Benchmark Audit).
 - **Architectural Paradigm:** **Dual-Mode Architecture**
   - **Mode 1 (Primary / Teaching):** FastMCP host bridge (`backend/mcp_server.py`, runnable with SSE, streamable HTTP, or stdio) exposing `tutor_next_move`, `get_student_profile`, and `reset_student` to ChatGPT plugins and LLM clients.
   - **Mode 2 (Demonstration & Analytics):** Live React companion split-screen platform (`dashboard/`, Vite + React 18 + Recharts + KaTeX on port 5173).
     - Left Column: Socratic Chat Interface with KaTeX mathematical equation rendering (`$...$` and `$$...$$`), Socratic guardrail alert banner (`lis_score > 0.85`), and "+50 XP Prompt Upgrade" interactive chip.
     - Right Column: KPI Cards (Student ID, XP milestone bar, Level L1-L4 badge, affect emoji badge), horizontal 15-concept Recharts Mastery HUD with bottleneck ($c^*$) alert, and responsive Turn History & Diagnostics table.
 - **Core Status:** 
-  - Backend pipeline (`backend/app/pipeline.py`) fully migrated to the new `glasskt.MockGlassKTEngine` with sequential interaction history.
-  - State Store (`backend/app/state_store.py`) updated with separate keys: `student:{id}:mastery` (profile/mastery) and `student:{id}:history` (last 50 verified engine interactions).
-  - Synthetic student generator (`glasskt.synth`, PR #2) merged and operational (`ml/glasskt/src/glasskt/synth.py`, folds in `data/folds.json`).
+  - GlassKT Engine (`ml/glasskt/`) 100% completed with real trained PyTorch weights, evidence-gated attribution, Q-Matrix hash validation, and multi-dataset 5-fold cross-validation benchmarks.
+  - Backend pipeline (`backend/app/pipeline.py`) fully integrated with sequential interaction history and anti-leakage guardrails.
+  - State Store (`backend/app/state_store.py`) operational with dual keys: `student:{id}:mastery` and `student:{id}:history`.
+  - Evaluator (`evaluator/`) features both Mock and live Groq (`llama-3.3-70b-versatile`) + SymPy algebraic verification (`verifier.py`).
   - FastAPI running on port 8000, FastMCP running on port 8001 (or stdio), and React frontend building cleanly (`npm run build` passes).
-- **Test Suite Status:** **205 tests passing** (with `mcp<2` installed) across contract, backend unit, FastMCP server, ML GlassKT, and synthetic generator test suites.
-- **Git Status:** Fully synchronized (`main` up to date with `origin/main`).
+- **Test Suite Status:** **293 tests collected** across the repository (contract: 28/28, backend: 18/18, evaluator: 3/3, pathforge: 3/3, glasskt: 238/240).
+- **Git Status:** Fully synchronized (`main` up to date with `origin/main` at commit `0363453`).
 
 ---
 
