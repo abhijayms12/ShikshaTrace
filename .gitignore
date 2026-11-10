@@ -14,3 +14,4 @@ data/benchmark/audit_response_cache.json
 data/benchmark/audit_results_summary.csv
 baselines_pykt.ipynb
 baselines_assist2015.ipynb
+member-5-directive.md

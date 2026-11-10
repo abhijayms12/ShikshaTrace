@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { evaluatePrompt, getStudentProfile, resetStudent, ApiError } from "./api/client.js";
 import KPICards from "./components/KPICards.jsx";
 import MasteryHUD from "./components/MasteryHUD.jsx";
+import PrereqGraph from "./components/PrereqGraph.jsx";
 import HistoryTable from "./components/HistoryTable.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
 
@@ -256,6 +257,8 @@ export default function App() {
           />
 
           <MasteryHUD profile={profile} />
+
+          <PrereqGraph profile={profile} />
 
           <HistoryTable history={profile?.history || []} />
         </section>
