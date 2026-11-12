@@ -111,26 +111,28 @@ export default function PrereqGraph({ profile }) {
                 transform={`translate(${nodePos.x},${nodePos.y})`}
                 className={`graph-node ${blocking ? "node-blocking" : ""}`}
               >
-              <rect
-                width={NODE_W}
-                height={NODE_H}
-                rx="10"
-                fill={blocking ? "#FEF7E6" : "#FCFBF7"}
-                stroke={blocking ? "#C27803" : color}
-                strokeWidth={blocking ? 3 : 1.75}
-                filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
-              />
-                <text x="12" y="21" className="node-name">
-                  {c.id}. {c.name}
-                </text>
-                <text x="12" y="38" className="node-val" fill={color}>
-                  Mastery: {m.toFixed(2)}
-                </text>
-                {blocking && (
-                  <text x={NODE_W - 12} y="38" textAnchor="end" className="node-badge" fill="#b45309">
-                    [c*]
+                <g className="graph-node-inner">
+                  <rect
+                    width={NODE_W}
+                    height={NODE_H}
+                    rx="10"
+                    fill={blocking ? "#EAD6AC" : "#EFE5D1"}
+                    stroke={blocking ? "#C27803" : color}
+                    strokeWidth={blocking ? 3 : 1.75}
+                    filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
+                  />
+                  <text x="12" y="21" className="node-name">
+                    {c.id}. {c.name}
                   </text>
-                )}
+                  <text x="12" y="38" className="node-val" fill={color}>
+                    Mastery: {m.toFixed(2)}
+                  </text>
+                  {blocking && (
+                    <text x={NODE_W - 12} y="38" textAnchor="end" className="node-badge" fill="#b45309">
+                      [c*]
+                    </text>
+                  )}
+                </g>
               </g>
             );
           })}

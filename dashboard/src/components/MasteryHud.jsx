@@ -116,13 +116,13 @@ export default function MasteryHUD({ profile }) {
             <Tooltip
               cursor={{ fill: "rgba(31, 61, 43, 0.06)" }}
               contentStyle={{
-                background: "#FCFBF7",
-                border: "1px solid #CBB99B",
+                background: "#EFE5D1",
+                border: "1px solid #C4B598",
                 borderRadius: "10px",
                 color: "#1F3D2B",
                 fontSize: "12px",
                 fontFamily: "Merriweather, Georgia, serif",
-                boxShadow: "0 10px 25px rgba(31, 61, 43, 0.12)",
+                boxShadow: "0 10px 25px rgba(31, 61, 43, 0.16)",
               }}
               formatter={(value, name, props) => [
                 `${(value * 100).toFixed(1)}% (${value.toFixed(3)})`,
