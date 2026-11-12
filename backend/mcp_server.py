@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from typing import Any, Optional
 
+import httpx
 from mcp.server.fastmcp import FastMCP
 
 from backend.app.config import get_settings
@@ -18,6 +20,25 @@ from backend.app.pipeline import OrchestrationPipeline
 from shared.schemas import EvaluateRequest
 
 log = logging.getLogger("shikshatrace.mcp")
+BACKEND_URL = os.getenv("SHIKSHA_BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
+
+
+def _forward_to_backend(method: str, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Forward MCP tool calls to live FastAPI server so Dashboard & ChatGPT share state."""
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return None
+    try:
+        timeout = httpx.Timeout(30.0, connect=0.2)
+        with httpx.Client(timeout=timeout) as client:
+            if method == "GET":
+                resp = client.get(f"{BACKEND_URL}{path}")
+            else:
+                resp = client.post(f"{BACKEND_URL}{path}", json=payload)
+            if resp.status_code == 200:
+                return resp.json()
+    except Exception:
+        return None
+    return None
 
 # Pipeline singleton for the MCP server
 _pipeline: Optional[OrchestrationPipeline] = None
@@ -61,12 +82,16 @@ def tutor_next_move(
         Validated JSON response containing pedagogical_instruction, concept_id,
         prompt_level, csi_score, lis_score, xp_awarded, and updated_mastery_vector.
     """
+    payload = {
+        "student_id": student_id,
+        "current_prompt": current_prompt,
+        "chat_history_summary": chat_history_summary or "",
+    }
+    if synced := _forward_to_backend("POST", "/api/v1/evaluate-prompt", payload):
+        return synced
+
     pipeline = get_pipeline()
-    req = EvaluateRequest(
-        student_id=student_id,
-        current_prompt=current_prompt,
-        chat_history_summary=chat_history_summary or "",
-    )
+    req = EvaluateRequest(**payload)
     result = pipeline.evaluate(req)
     return result.model_dump()
 
@@ -81,6 +106,9 @@ def get_student_profile(student_id: str) -> dict[str, Any]:
     Returns:
         Student profile including mastery vector and history.
     """
+    if synced := _forward_to_backend("GET", f"/api/v1/student/{student_id}/profile"):
+        return synced
+
     pipeline = get_pipeline()
     profile = pipeline.store.get_student_state(student_id)
     return profile.model_dump()
@@ -96,6 +124,9 @@ def reset_student(student_id: str) -> dict[str, Any]:
     Returns:
         Cold-start student profile.
     """
+    if synced := _forward_to_backend("POST", f"/api/v1/student/{student_id}/reset"):
+        return synced
+
     pipeline = get_pipeline()
     profile = pipeline.store.reset_student_state(student_id)
     return profile.model_dump()
