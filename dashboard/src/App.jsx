@@ -206,14 +206,9 @@ export default function App() {
 
   return (
     <div className="shiksha-app">
-      {/* Centered Header without ST Logo */}
+      {/* Centered Forest-Canopy Hero Header (no ST logo, no Active Student badge) */}
       <header className="app-topbar">
-        <div className="topbar-left-spacer">
-          <div className="student-badge">
-            <span className="label">Active Student:</span>
-            <span className="value">{studentId}</span>
-          </div>
-        </div>
+        <div className="topbar-left-spacer" />
 
         <div className="branding-center">
           <h1 className="brand-title">ShikshaTrace</h1>
@@ -223,10 +218,12 @@ export default function App() {
         </div>
 
         <div className="topbar-status">
-          <div className={`status-pill ${isBackendOnline ? "status-online" : "status-offline"}`}>
-            <span className="dot" />
-            <span>{isBackendOnline ? "Backend Live (3s polling)" : "Backend Offline"}</span>
-          </div>
+          {!isBackendOnline && (
+            <div className="status-pill status-offline" role="status">
+              <span className="dot" />
+              <span>Backend Offline</span>
+            </div>
+          )}
         </div>
       </header>
 

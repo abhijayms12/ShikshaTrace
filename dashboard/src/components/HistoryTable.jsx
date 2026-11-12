@@ -94,7 +94,7 @@ export default function HistoryTable({ history = [] }) {
                     </span>
                   </td>
                   <td className="col-metric">
-                    <span className="metric-score" style={{ color: entry.csi_score >= 0.7 ? "#15803d" : "#475569" }}>
+                    <span className="metric-score" style={{ color: entry.csi_score >= 0.7 ? "#1F6E43" : "#4A5D4E" }}>
                       {(entry.csi_score ?? 0).toFixed(2)}
                     </span>
                   </td>
@@ -104,10 +104,10 @@ export default function HistoryTable({ history = [] }) {
                       style={{
                         color:
                           entry.lis_score > 0.85
-                            ? "#dc2626"
+                            ? "#B91C1C"
                             : entry.lis_score > 0.5
-                            ? "#d97706"
-                            : "#15803d",
+                            ? "#C27803"
+                            : "#1F6E43",
                         fontWeight: entry.lis_score > 0.85 ? "700" : "400",
                       }}
                     >

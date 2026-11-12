@@ -111,15 +111,15 @@ export default function PrereqGraph({ profile }) {
                 transform={`translate(${nodePos.x},${nodePos.y})`}
                 className={`graph-node ${blocking ? "node-blocking" : ""}`}
               >
-                <rect
-                  width={NODE_W}
-                  height={NODE_H}
-                  rx="10"
-                  fill={blocking ? "#fffbeb" : "#ffffff"}
-                  stroke={blocking ? "#d97706" : color}
-                  strokeWidth={blocking ? 3 : 1.75}
-                  filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
-                />
+              <rect
+                width={NODE_W}
+                height={NODE_H}
+                rx="10"
+                fill={blocking ? "#FEF7E6" : "#FCFBF7"}
+                stroke={blocking ? "#C27803" : color}
+                strokeWidth={blocking ? 3 : 1.75}
+                filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
+              />
                 <text x="12" y="21" className="node-name">
                   {c.id}. {c.name}
                 </text>

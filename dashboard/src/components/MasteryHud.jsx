@@ -44,15 +44,15 @@ export default function MasteryHUD({ profile }) {
         {/* Legend */}
         <div className="hud-legend">
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#16a34a" }} />
+            <span className="legend-dot" style={{ background: "#1F6E43" }} />
             <span>&ge; 0.85 Mastered</span>
           </span>
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#d97706" }} />
+            <span className="legend-dot" style={{ background: "#C27803" }} />
             <span>0.50 - 0.84 Reinforce</span>
           </span>
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#dc2626" }} />
+            <span className="legend-dot" style={{ background: "#B91C1C" }} />
             <span>&lt; 0.50 Critical</span>
           </span>
         </div>
@@ -85,15 +85,15 @@ export default function MasteryHUD({ profile }) {
             <XAxis
               type="number"
               domain={[0, 1]}
-              stroke="#64748b"
+              stroke="#5A6B5D"
               tickFormatter={(v) => `${(v * 100).toFixed(0)}%`}
-              tick={{ fontSize: 11, fill: "#475569", fontFamily: "Merriweather, Georgia, serif" }}
+              tick={{ fontSize: 11, fill: "#2B4635", fontFamily: "Merriweather, Georgia, serif" }}
             />
             <YAxis
               type="category"
               dataKey="displayName"
               width={210}
-              stroke="#64748b"
+              stroke="#5A6B5D"
               tick={({ x, y, payload }) => {
                 const item = data.find((d) => d.displayName === payload.value);
                 const isBtn = item?.isBottleneck;
@@ -103,7 +103,7 @@ export default function MasteryHUD({ profile }) {
                     y={y}
                     dy={4}
                     textAnchor="end"
-                    fill={isBtn ? "#b45309" : "#1e293b"}
+                    fill={isBtn ? "#92400e" : "#1F3D2B"}
                     fontWeight={isBtn ? "700" : "400"}
                     fontSize={11}
                     fontFamily="Merriweather, Georgia, serif"
@@ -114,15 +114,15 @@ export default function MasteryHUD({ profile }) {
               }}
             />
             <Tooltip
-              cursor={{ fill: "rgba(67, 56, 202, 0.06)" }}
+              cursor={{ fill: "rgba(31, 61, 43, 0.06)" }}
               contentStyle={{
-                background: "#ffffff",
-                border: "1px solid #cbd5e1",
+                background: "#FCFBF7",
+                border: "1px solid #CBB99B",
                 borderRadius: "10px",
-                color: "#0f172a",
+                color: "#1F3D2B",
                 fontSize: "12px",
                 fontFamily: "Merriweather, Georgia, serif",
-                boxShadow: "0 10px 25px rgba(15, 23, 42, 0.1)",
+                boxShadow: "0 10px 25px rgba(31, 61, 43, 0.12)",
               }}
               formatter={(value, name, props) => [
                 `${(value * 100).toFixed(1)}% (${value.toFixed(3)})`,
@@ -135,22 +135,22 @@ export default function MasteryHUD({ profile }) {
             />
             <ReferenceLine
               x={0.85}
-              stroke="#16a34a"
+              stroke="#1F6E43"
               strokeDasharray="4 4"
               label={{
                 value: "85% Target",
                 position: "insideTopRight",
-                fill: "#15803d",
+                fill: "#1F6E43",
                 fontSize: 10,
                 fontFamily: "Merriweather, Georgia, serif",
               }}
             />
-            <Bar dataKey="mastery" radius={[0, 6, 6, 0]} isAnimationActive={true} animationDuration={650}>
+            <Bar dataKey="mastery" radius={[0, 6, 6, 0]} isAnimationActive={true} animationDuration={700}>
               {data.map((d) => (
                 <Cell
                   key={d.id}
                   fill={masteryColor(d.mastery)}
-                  stroke={d.isBottleneck ? "#78350f" : "none"}
+                  stroke={d.isBottleneck ? "#1F3D2B" : "none"}
                   strokeWidth={d.isBottleneck ? 2.5 : 0}
                 />
               ))}

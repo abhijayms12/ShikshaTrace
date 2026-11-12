@@ -19,12 +19,12 @@ export const LEVEL_NAMES = {
   4: "Socratic Master",
 };
 
-// Dynamic high-contrast color fills for light mode:
-// Green (#16a34a) for mastery >= 0.85
-// Amber (#d97706) for 0.50 <= mastery < 0.85
-// Red (#dc2626) for mastery < 0.50
+// Dynamic color fills aligned with Forest Green & Sand Beige palette:
+// Forest Emerald (#1F6E43) for mastery >= 0.85
+// Warm Ochre (#C27803) for 0.50 <= mastery < 0.85
+// Terracotta Red (#B91C1C) for mastery < 0.50
 export function masteryColor(m) {
-  if (m >= 0.85) return "#16a34a";
-  if (m >= 0.5) return "#d97706";
-  return "#dc2626";
+  if (m >= 0.85) return "#1F6E43";
+  if (m >= 0.5) return "#C27803";
+  return "#B91C1C";
 }
