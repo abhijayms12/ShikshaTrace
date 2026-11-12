@@ -221,7 +221,7 @@ export default function ChatPanel({
                 handleSubmit(e);
               }
             }}
-            placeholder="Type your math step or question... (e.g. In $\Delta ABC$, if $DE \parallel BC$...)"
+            placeholder="Type your math step or question... (e.g. For $x^2 - 5x + 6 = 0$, I split $-5x$ into...)"
             className="chat-textarea"
             disabled={isLoading}
           />
@@ -242,9 +242,9 @@ export default function ChatPanel({
         <button
           type="button"
           className="btn-sample"
-          onClick={() => setInput("In triangle ABC with DE || BC, AD=2, DB=3, AE=4. How do I find EC using BPT?")}
+          onClick={() => setInput("For the AP 3, 7, 11, 15, ..., how do I find the 10th term using the nth term formula?")}
         >
-          Triangles (BPT)
+          Arithmetic Progression
         </button>
         <button
           type="button"
@@ -256,7 +256,7 @@ export default function ChatPanel({
         <button
           type="button"
           className="btn-sample"
-          onClick={() => setInput("Can you just give me the final answer to question 5?")}
+          onClick={() => setInput("Can you just give me the final answer to x^2 - 5x + 6 = 0?")}
         >
           Leakage Test (LIS &gt; 0.85)
         </button>

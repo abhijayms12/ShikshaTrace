@@ -9,6 +9,12 @@ import ChatPanel from "./components/ChatPanel.jsx";
 const DEFAULT_STUDENT_ID = "stu_101";
 const POLL_INTERVAL_MS = 3000;
 
+const TABS = [
+  { id: "tutor", label: "Socratic Tutor & Telemetry", icon: "💬" },
+  { id: "mastery", label: "15-Concept Mastery HUD", icon: "📊" },
+  { id: "graph", label: "Prerequisite Knowledge Graph", icon: "🕸️" },
+];
+
 // Cold start initial profile matching shared/schemas.py
 const COLD_START_PROFILE = {
   student_id: DEFAULT_STUDENT_ID,
@@ -26,11 +32,12 @@ const INITIAL_MESSAGES = [
   {
     role: "assistant",
     content:
-      "Namaste! I am your Socratic CBSE Class 10 Maths tutor.\n\nAsk me a math question or share your step-by-step reasoning. I will guide you with targeted questions rather than just handing you the answers.\n\n*Tip: Try asking about quadratic equations, triangles, or arithmetic progressions!*",
+      "Namaste! I am your Socratic CBSE Class 10 Maths tutor.\n\nAsk me a math question or share your step-by-step reasoning. I will guide you with targeted questions rather than just handing you the answers.\n\n*Tip: Try asking about quadratic equations, arithmetic progressions, or coordinate geometry!*",
   },
 ];
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState("tutor");
   const [studentId, setStudentId] = useState(
     () => localStorage.getItem("shiksha_student_id") || DEFAULT_STUDENT_ID
   );
@@ -57,7 +64,6 @@ export default function App() {
       setErrorMessage(null);
     } catch (err) {
       setIsBackendOnline(false);
-      // Only set error message if it's not a normal cold start or background poll failure
       if (err instanceof ApiError && err.status !== 404) {
         // keep old profile or cold start
       }
@@ -119,7 +125,6 @@ export default function App() {
   const handleSendMessage = async (userPrompt) => {
     if (!userPrompt || isEvaluating) return;
 
-    // Append user message immediately
     const userMsg = {
       role: "user",
       content: userPrompt,
@@ -136,7 +141,6 @@ export default function App() {
       const evalResponse = await evaluatePrompt(studentId, userPrompt, historySummary);
       setLastEvaluation(evalResponse);
 
-      // Append assistant response
       const assistantMsg = {
         role: "assistant",
         content: evalResponse.pedagogical_instruction,
@@ -155,11 +159,10 @@ export default function App() {
 
       setMessages((prev) => [...prev, assistantMsg]);
 
-      // Immediate profile update from response data or fetch
       if (evalResponse.updated_mastery_vector) {
         setProfile((prev) => ({
           ...(prev || COLD_START_PROFILE),
-          student_id: evalResponse.student_id,
+          student_id: evalResponse.student_id || studentId,
           total_xp: evalResponse.total_xp,
           mastery_vector: evalResponse.updated_mastery_vector,
           bottleneck_concept_id: evalResponse.bottleneck_concept_id,
@@ -169,7 +172,6 @@ export default function App() {
         }));
       }
 
-      // Re-fetch profile to ensure history log synchronization
       fetchProfile(studentId);
     } catch (err) {
       const errorMsg =
@@ -192,16 +194,20 @@ export default function App() {
 
   return (
     <div className="shiksha-app">
-      {/* Top Navigation Bar */}
+      {/* Centered Header without ST Logo */}
       <header className="app-topbar">
-        <div className="branding">
-          <div className="logo-badge">ST</div>
-          <div>
-            <h1 className="brand-title">ShikshaTrace</h1>
-            <p className="brand-subtitle">
-              Socratic CBSE Class 10 Math Reasoning &amp; Knowledge Tracing Platform
-            </p>
+        <div className="topbar-left-spacer">
+          <div className="student-badge">
+            <span className="label">Active Student:</span>
+            <span className="value">{studentId}</span>
           </div>
+        </div>
+
+        <div className="branding-center">
+          <h1 className="brand-title">ShikshaTrace</h1>
+          <p className="brand-subtitle">
+            Socratic CBSE Class 10 Math Reasoning &amp; Knowledge Tracing Platform
+          </p>
         </div>
 
         <div className="topbar-status">
@@ -209,12 +215,28 @@ export default function App() {
             <span className="dot" />
             <span>{isBackendOnline ? "Backend Live (3s polling)" : "Backend Offline"}</span>
           </div>
-          <div className="student-badge">
-            <span className="label">Active:</span>
-            <span className="value">{studentId}</span>
-          </div>
         </div>
       </header>
+
+      {/* Smooth Animated Tab Navigation Bar */}
+      <nav className="tabs-nav" aria-label="Dashboard Sections" role="tablist">
+        {TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`tab-btn ${isActive ? "tab-active" : ""}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Global Connection / System Error Banner */}
       {errorMessage && (
@@ -234,34 +256,45 @@ export default function App() {
         </aside>
       )}
 
-      {/* Split-Screen 2-Column Interface */}
-      <main className="split-screen-layout">
-        {/* Left Column: Socratic Chat Panel */}
-        <section className="column-left" aria-label="Socratic Chat Interface">
-          <ChatPanel
-            messages={messages}
-            onSendMessage={handleSendMessage}
-            isLoading={isEvaluating}
-            lastEvaluation={lastEvaluation}
-          />
-        </section>
+      {/* Tab Content Area with Smooth Keyed Entrance Animation */}
+      <main key={activeTab} className="tab-panel-animate" role="tabpanel">
+        {activeTab === "tutor" && (
+          <div className="split-screen-layout">
+            {/* Left Column: Socratic Chat Panel */}
+            <section className="column-left" aria-label="Socratic Chat Interface">
+              <ChatPanel
+                messages={messages}
+                onSendMessage={handleSendMessage}
+                isLoading={isEvaluating}
+                lastEvaluation={lastEvaluation}
+              />
+            </section>
 
-        {/* Right Column: Mastery HUD, KPI Cards & Diagnostics */}
-        <section className="column-right" aria-label="Live Analytics & Knowledge State">
-          <KPICards
-            studentId={studentId}
-            onStudentIdChange={handleStudentIdChange}
-            onReset={handleReset}
-            profile={profile}
-            isResetting={isResetting}
-          />
+            {/* Right Column: KPI Cards & Turn History */}
+            <section className="column-right" aria-label="Live Telemetry & Turn History">
+              <KPICards
+                studentId={studentId}
+                onStudentIdChange={handleStudentIdChange}
+                onReset={handleReset}
+                profile={profile}
+                isResetting={isResetting}
+              />
+              <HistoryTable history={profile?.history || []} />
+            </section>
+          </div>
+        )}
 
-          <MasteryHUD profile={profile} />
+        {activeTab === "mastery" && (
+          <section className="full-tab-layout" aria-label="15-Concept Mastery HUD">
+            <MasteryHUD profile={profile} />
+          </section>
+        )}
 
-          <PrereqGraph profile={profile} />
-
-          <HistoryTable history={profile?.history || []} />
-        </section>
+        {activeTab === "graph" && (
+          <section className="full-tab-layout" aria-label="Prerequisite Knowledge Graph">
+            <PrereqGraph profile={profile} />
+          </section>
+        )}
       </main>
     </div>
   );

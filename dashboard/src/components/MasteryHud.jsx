@@ -44,15 +44,15 @@ export default function MasteryHUD({ profile }) {
         {/* Legend */}
         <div className="hud-legend">
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#22c55e" }} />
+            <span className="legend-dot" style={{ background: "#16a34a" }} />
             <span>&ge; 0.85 Mastered</span>
           </span>
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#f59e0b" }} />
+            <span className="legend-dot" style={{ background: "#d97706" }} />
             <span>0.50 - 0.84 Reinforce</span>
           </span>
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#ef4444" }} />
+            <span className="legend-dot" style={{ background: "#dc2626" }} />
             <span>&lt; 0.50 Critical</span>
           </span>
         </div>
@@ -76,24 +76,24 @@ export default function MasteryHUD({ profile }) {
 
       {/* Recharts Horizontal Bar Chart */}
       <div className="hud-chart-container">
-        <ResponsiveContainer width="100%" height={480}>
+        <ResponsiveContainer width="100%" height={520}>
           <BarChart
             data={data}
             layout="vertical"
-            margin={{ top: 8, right: 30, left: 20, bottom: 8 }}
+            margin={{ top: 10, right: 36, left: 20, bottom: 10 }}
           >
             <XAxis
               type="number"
               domain={[0, 1]}
-              stroke="#8b93a7"
+              stroke="#64748b"
               tickFormatter={(v) => `${(v * 100).toFixed(0)}%`}
-              tick={{ fontSize: 11 }}
+              tick={{ fontSize: 11, fill: "#475569", fontFamily: "Merriweather, Georgia, serif" }}
             />
             <YAxis
               type="category"
               dataKey="displayName"
-              width={180}
-              stroke="#8b93a7"
+              width={210}
+              stroke="#64748b"
               tick={({ x, y, payload }) => {
                 const item = data.find((d) => d.displayName === payload.value);
                 const isBtn = item?.isBottleneck;
@@ -103,9 +103,10 @@ export default function MasteryHUD({ profile }) {
                     y={y}
                     dy={4}
                     textAnchor="end"
-                    fill={isBtn ? "#f59e0b" : "#cbd5e1"}
+                    fill={isBtn ? "#b45309" : "#1e293b"}
                     fontWeight={isBtn ? "700" : "400"}
                     fontSize={11}
+                    fontFamily="Merriweather, Georgia, serif"
                   >
                     {payload.value}
                   </text>
@@ -113,13 +114,15 @@ export default function MasteryHUD({ profile }) {
               }}
             />
             <Tooltip
-              cursor={{ fill: "rgba(255, 255, 255, 0.04)" }}
+              cursor={{ fill: "rgba(67, 56, 202, 0.06)" }}
               contentStyle={{
-                background: "#0f172a",
-                border: "1px solid #334155",
-                borderRadius: "8px",
-                color: "#f8fafc",
+                background: "#ffffff",
+                border: "1px solid #cbd5e1",
+                borderRadius: "10px",
+                color: "#0f172a",
                 fontSize: "12px",
+                fontFamily: "Merriweather, Georgia, serif",
+                boxShadow: "0 10px 25px rgba(15, 23, 42, 0.1)",
               }}
               formatter={(value, name, props) => [
                 `${(value * 100).toFixed(1)}% (${value.toFixed(3)})`,
@@ -132,21 +135,22 @@ export default function MasteryHUD({ profile }) {
             />
             <ReferenceLine
               x={0.85}
-              stroke="#22c55e"
+              stroke="#16a34a"
               strokeDasharray="4 4"
               label={{
                 value: "85% Target",
                 position: "insideTopRight",
-                fill: "#22c55e",
+                fill: "#15803d",
                 fontSize: 10,
+                fontFamily: "Merriweather, Georgia, serif",
               }}
             />
-            <Bar dataKey="mastery" radius={[0, 4, 4, 0]} isAnimationActive={false}>
+            <Bar dataKey="mastery" radius={[0, 6, 6, 0]} isAnimationActive={true} animationDuration={650}>
               {data.map((d) => (
                 <Cell
                   key={d.id}
                   fill={masteryColor(d.mastery)}
-                  stroke={d.isBottleneck ? "#ffffff" : "none"}
+                  stroke={d.isBottleneck ? "#78350f" : "none"}
                   strokeWidth={d.isBottleneck ? 2.5 : 0}
                 />
               ))}

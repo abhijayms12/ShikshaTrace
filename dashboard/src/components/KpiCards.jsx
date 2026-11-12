@@ -18,12 +18,12 @@ export default function KPICards({
   const xpPercent = Math.min(100, Math.round((totalXp / xpTarget) * 100));
 
   return (
-    <section className="kpis-container" aria-label="Key Performance Indicators">
-      {/* 1. Student Session & Reset */}
-      <div className="card kpi-card session-kpi">
-        <div className="kpi-header">
-          <span className="label">Student Session</span>
-          <span className="sublabel">CBSE Class 10</span>
+    <section className="kpi-wrapper" aria-label="Session Controls & Key Performance Indicators">
+      {/* Compact Session Bar */}
+      <div className="card session-strip">
+        <div className="session-strip-left">
+          <span className="strip-label">Student Session</span>
+          <span className="strip-sub">CBSE Class 10</span>
         </div>
         <div className="session-controls">
           <input
@@ -36,8 +36,12 @@ export default function KPICards({
             className="student-input"
             aria-label="Student ID"
           />
+          <span className="streak-badge" title="Consecutive verified wrong turns">
+            Error Streak: <strong>{streak}</strong>
+          </span>
           <button
             id="reset-session-btn"
+            type="button"
             onClick={onReset}
             disabled={isResetting}
             className="btn-reset"
@@ -48,61 +52,59 @@ export default function KPICards({
         </div>
       </div>
 
-      {/* 2. Total XP Progress Bar */}
-      <div className="card kpi-card xp-kpi">
-        <div className="kpi-header">
-          <span className="label">Total Prompt XP</span>
-          <span className="xp-target-label">{totalXp} / {xpTarget} XP</span>
+      {/* Three Centered Hero KPI Cards */}
+      <div className="kpis-container">
+        {/* 1. Total Prompt XP */}
+        <div className="card kpi-card xp-kpi">
+          <span className="kpi-title">Total Prompt XP</span>
+          <div className="kpi-hero">
+            <span className="kpi-huge-number">+{totalXp}</span>
+            <span className="kpi-huge-unit">XP</span>
+          </div>
+          <div className="kpi-footer">
+            <div
+              className="progress-bar-bg"
+              role="progressbar"
+              aria-valuenow={xpPercent}
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div className="progress-bar-fill" style={{ width: `${xpPercent}%` }} />
+            </div>
+            <span className="xp-target-label">
+              {totalXp} / {xpTarget} XP milestone
+            </span>
+          </div>
         </div>
-        <div className="xp-value-row">
-          <span className="xp-number">+{totalXp} <span className="xp-unit">XP</span></span>
-          <span className="streak-badge" title="Consecutive verified wrong turns">
-            Streak: {streak}
-          </span>
-        </div>
-        <div className="progress-bar-bg" role="progressbar" aria-valuenow={xpPercent} aria-valuemin="0" aria-valuemax="100">
-          <div className="progress-bar-fill" style={{ width: `${xpPercent}%` }} />
-        </div>
-      </div>
 
-      {/* 3. Current Prompt Level Badge */}
-      <div className="card kpi-card level-kpi">
-        <div className="kpi-header">
-          <span className="label">Prompt Level Tier</span>
+        {/* 2. Prompt Level Tier */}
+        <div className="card kpi-card level-kpi">
+          <span className="kpi-title">Prompt Level Tier</span>
+          <div className="kpi-hero">
+            <span className={`kpi-huge-number ${currentLevel ? `level-text-${currentLevel}` : "level-text-neutral"}`}>
+              {currentLevel ? `L${currentLevel}` : "L1"}
+            </span>
+          </div>
+          <div className="kpi-footer">
+            <span className={`level-pill ${currentLevel ? `level-${currentLevel}` : "level-neutral"}`}>
+              {currentLevel ? LEVEL_NAMES[currentLevel] || "Step Clarifier" : "Cold Start"}
+            </span>
+          </div>
         </div>
-        <div className="kpi-content">
-          {currentLevel ? (
-            <div className={`level-badge level-${currentLevel}`}>
-              <span className="level-num">L{currentLevel}</span>
-              <span className="level-desc">{LEVEL_NAMES[currentLevel] || "Step Clarifier"}</span>
-            </div>
-          ) : (
-            <div className="level-badge level-neutral">
-              <span className="level-desc">Cold Start (Awaiting First Prompt)</span>
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* 4. Live Affect State Badge */}
-      <div className="card kpi-card affect-kpi">
-        <div className="kpi-header">
-          <span className="label">Affective Emotion</span>
-        </div>
-        <div className="kpi-content">
-          {affect ? (
-            <div className={`affect-badge affect-${affect}`}>
-              <span className="affect-emoji" role="img" aria-label={affect}>
-                {AFFECT_EMOJI[affect] || "🤔"}
-              </span>
-              <span className="affect-text">{affect.toUpperCase()}</span>
-            </div>
-          ) : (
-            <div className="affect-badge affect-neutral">
-              <span className="affect-emoji">⏳</span>
-              <span className="affect-text">INITIALIZING</span>
-            </div>
-          )}
+        {/* 3. Affective Emotion */}
+        <div className="card kpi-card affect-kpi">
+          <span className="kpi-title">Affective Emotion</span>
+          <div className="kpi-hero">
+            <span className="kpi-huge-emoji" role="img" aria-label={affect || "confident"}>
+              {affect ? AFFECT_EMOJI[affect] || "🤔" : "🌟"}
+            </span>
+          </div>
+          <div className="kpi-footer">
+            <span className={`affect-pill affect-${affect || "confident"}`}>
+              {(affect || "CONFIDENT").toUpperCase()}
+            </span>
+          </div>
         </div>
       </div>
     </section>

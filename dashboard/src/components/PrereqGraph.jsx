@@ -2,10 +2,10 @@ import React from "react";
 import { CHAPTERS, CONCEPTS, masteryColor } from "./concepts.js";
 
 // Layout constants for the 3-column SVG dependency graph
-const COL_W = 210;
-const ROW_H = 76;
-const NODE_W = 180;
-const NODE_H = 44;
+const COL_W = 260;
+const ROW_H = 82;
+const NODE_W = 215;
+const NODE_H = 48;
 
 export default function PrereqGraph({ profile }) {
   const masteryVector = profile?.mastery_vector || new Array(15).fill(0.5);
@@ -15,7 +15,7 @@ export default function PrereqGraph({ profile }) {
   const pos = {};
   CHAPTERS.forEach((ch, col) => {
     CONCEPTS.filter((c) => c.chapter === ch).forEach((c, row) => {
-      pos[c.id] = { x: 20 + col * COL_W, y: 44 + row * ROW_H };
+      pos[c.id] = { x: 24 + col * COL_W, y: 50 + row * ROW_H };
     });
   });
 
@@ -27,7 +27,7 @@ export default function PrereqGraph({ profile }) {
         <div>
           <h2>Prerequisite Knowledge Graph</h2>
           <p className="card-subtitle">
-            CBSE 3-Chapter Concept Dependencies. Directed arrows indicate prerequisites; glowing white halo highlights the diagnosed bottleneck (c*).
+            CBSE 3-Chapter Concept Dependencies. Directed arrows indicate prerequisites; glowing amber ring marks the active bottleneck (c*).
           </p>
         </div>
         {profile?.bottleneck_concept_name && (
@@ -40,7 +40,7 @@ export default function PrereqGraph({ profile }) {
 
       <div className="graph-container">
         <svg
-          viewBox={`0 0 ${CHAPTERS.length * COL_W + 30} ${5 * ROW_H + 40}`}
+          viewBox={`0 0 ${CHAPTERS.length * COL_W + 28} ${5 * ROW_H + 46}`}
           className="graph-svg"
           aria-label="Prerequisite concept dependency graph"
         >
@@ -57,7 +57,10 @@ export default function PrereqGraph({ profile }) {
               <path d="M0,1 L8,5 L0,9 z" fill="#64748b" />
             </marker>
             <filter id="halo" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#ffffff" floodOpacity="0.8" />
+              <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#d97706" floodOpacity="0.45" />
+            </filter>
+            <filter id="node-shadow" x="-10%" y="-10%" width="120%" height="125%">
+              <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.08" />
             </filter>
           </defs>
 
@@ -65,7 +68,7 @@ export default function PrereqGraph({ profile }) {
           {CHAPTERS.map((ch, col) => {
             const shortName = ch.replace("Chapter ", "Ch ");
             return (
-              <text key={ch} x={20 + col * COL_W} y={24} className="chapter-label">
+              <text key={ch} x={24 + col * COL_W} y={26} className="chapter-label">
                 {shortName}
               </text>
             );
@@ -85,9 +88,9 @@ export default function PrereqGraph({ profile }) {
                   y1={src.y + NODE_H}
                   x2={dst.x + NODE_W / 2}
                   y2={dst.y}
-                  stroke="#475569"
-                  strokeWidth="1.6"
-                  strokeDasharray={p === bottleneckId ? "4,3" : "none"}
+                  stroke={p === bottleneckId ? "#d97706" : "#94a3b8"}
+                  strokeWidth={p === bottleneckId ? "2.2" : "1.6"}
+                  strokeDasharray={p === bottleneckId ? "5,3" : "none"}
                   markerEnd="url(#arrow)"
                 />
               );
@@ -111,20 +114,20 @@ export default function PrereqGraph({ profile }) {
                 <rect
                   width={NODE_W}
                   height={NODE_H}
-                  rx="8"
-                  fill="#121629"
-                  stroke={blocking ? "#ffffff" : color}
-                  strokeWidth={blocking ? 3 : 1.5}
-                  filter={blocking ? "url(#halo)" : undefined}
+                  rx="10"
+                  fill={blocking ? "#fffbeb" : "#ffffff"}
+                  stroke={blocking ? "#d97706" : color}
+                  strokeWidth={blocking ? 3 : 1.75}
+                  filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
                 />
-                <text x="10" y="20" className="node-name">
+                <text x="12" y="21" className="node-name">
                   {c.id}. {c.name}
                 </text>
-                <text x="10" y="36" className="node-val" fill={color}>
+                <text x="12" y="38" className="node-val" fill={color}>
                   Mastery: {m.toFixed(2)}
                 </text>
                 {blocking && (
-                  <text x={NODE_W - 12} y="36" textAnchor="end" className="node-badge" fill="#fbbf24">
+                  <text x={NODE_W - 12} y="38" textAnchor="end" className="node-badge" fill="#b45309">
                     [c*]
                   </text>
                 )}

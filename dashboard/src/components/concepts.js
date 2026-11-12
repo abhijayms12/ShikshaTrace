@@ -19,12 +19,12 @@ export const LEVEL_NAMES = {
   4: "Socratic Master",
 };
 
-// Dynamic color fills per Prompt 3:
-// Green (#22c55e) for mastery >= 0.85
-// Amber (#f59e0b) for 0.50 <= mastery < 0.85
-// Red (#ef4444) for mastery < 0.50
+// Dynamic high-contrast color fills for light mode:
+// Green (#16a34a) for mastery >= 0.85
+// Amber (#d97706) for 0.50 <= mastery < 0.85
+// Red (#dc2626) for mastery < 0.50
 export function masteryColor(m) {
-  if (m >= 0.85) return "#22c55e";
-  if (m >= 0.5) return "#f59e0b";
-  return "#ef4444";
+  if (m >= 0.85) return "#16a34a";
+  if (m >= 0.5) return "#d97706";
+  return "#dc2626";
 }
