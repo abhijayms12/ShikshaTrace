@@ -88,7 +88,8 @@ export default function ChatPanel({
   };
 
   const handleUseUpgrade = (upgradePrompt) => {
-    setInput(upgradePrompt);
+    const cleaned = upgradePrompt.replace(/\s*\(\+\d+\s+bonus XP\)\s*$/i, "").trim();
+    setInput(cleaned);
     inputRef.current?.focus();
   };
 
@@ -172,6 +173,13 @@ export default function ChatPanel({
                     )}
                   </div>
                 )}
+
+                {!isUser && msg.metadata?.pedagogical_instruction && (
+                  <details className="directive-details">
+                    <summary>View Slot Engine Directive</summary>
+                    <p>{msg.metadata.pedagogical_instruction}</p>
+                  </details>
+                )}
               </div>
             </div>
           );
@@ -212,7 +220,7 @@ export default function ChatPanel({
         <div className="input-group">
           <textarea
             ref={inputRef}
-            rows={2}
+            rows={3}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -231,8 +239,11 @@ export default function ChatPanel({
             className="btn-send"
             aria-label="Send Message"
           >
-            {isLoading ? "..." : "Send"}
+            {isLoading ? "..." : "Send ↵"}
           </button>
+        </div>
+        <div className="input-hint">
+          <span>Enter to send &bull; Shift + Enter for new line</span>
         </div>
       </form>
 

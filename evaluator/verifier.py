@@ -44,6 +44,9 @@ def verify_expressions(lhs_expr: str | None, rhs_expr: str | None) -> int:
         difference = sp.simplify(lhs - rhs)
         if difference == 0 or difference.is_zero is True:
             return 1
+        # A conditional equation f(x) = 0 with free variables is not a failed identity.
+        if (lhs == 0 and rhs.free_symbols) or (rhs == 0 and lhs.free_symbols):
+            return -1
         if difference.is_zero is False:
             return 0
         # Numeric probes can establish a counterexample, never prove equivalence.

@@ -29,7 +29,32 @@ html {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+body,
+button,
+input,
+textarea,
+select,
+th,
+td,
+h1,
+h2,
+h3,
+p,
+a,
+summary {
   font-family: var(--font-family);
+}
+
+.katex,
+.katex * {
+  font-family: KaTeX_Main, "Times New Roman", serif;
+}
+
+.katex .mathnormal,
+.katex .mathit {
+  font-family: KaTeX_Math, "Times New Roman", serif;
 }
 
 /* Smooth Custom Scrollbars for Light Mode */
@@ -77,12 +102,12 @@ button:active:not(:disabled) {
 }
 
 .shiksha-app {
-  max-width: 1460px;
+  max-width: 1480px;
   margin: 0 auto;
-  padding: 20px 28px 60px;
+  padding: 14px 24px 48px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
 }
 
 /* ========================================================================= */
@@ -392,8 +417,9 @@ button:active:not(:disabled) {
 .chat-panel {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 195px);
-  min-height: 580px;
+  height: calc(100vh - 135px);
+  min-height: 700px;
+  max-height: 900px;
   padding: 0;
   overflow: hidden;
 }
@@ -588,6 +614,34 @@ button:active:not(:disabled) {
   color: #b45309;
 }
 
+.directive-details {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.directive-details summary {
+  cursor: pointer;
+  user-select: none;
+  font-weight: 700;
+  color: #64748b;
+  transition: color 0.2s var(--ease-smooth);
+}
+
+.directive-details summary:hover {
+  color: var(--accent);
+}
+
+.directive-details p {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  line-height: 1.5;
+  color: #475569;
+}
+
 /* KaTeX Styling in Light Mode */
 .katex-display-block {
   margin: 10px 0;
@@ -681,9 +735,12 @@ button:active:not(:disabled) {
 
 /* Input Area */
 .chat-input-form {
-  padding: 14px 18px;
+  padding: 14px 18px 10px;
   border-top: 1px solid var(--border);
   background: #faf9f6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .input-group {
@@ -694,14 +751,24 @@ button:active:not(:disabled) {
 
 .chat-textarea {
   flex: 1;
+  min-height: 92px;
+  max-height: 180px;
   background: #ffffff;
-  border: 1px solid #cbd5e1;
+  border: 1.5px solid #cbd5e1;
   border-radius: 12px;
   color: var(--text);
-  padding: 10px 14px;
-  font-size: 0.88rem;
-  resize: none;
+  padding: 12px 16px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  resize: vertical;
   outline: none;
+}
+
+.input-hint {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: flex-end;
 }
 
 .chat-textarea:focus {

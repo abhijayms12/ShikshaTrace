@@ -22,13 +22,27 @@ Allowed categories: STEP_ATTEMPT, CONCEPTUAL_DOUBT, PROBLEM_PASTE_LEAKAGE,
 GENERAL_OR_META. Concept IDs are locked: 0-4 Quadratic Equations, 5-9
 Arithmetic Progressions, 10-14 Coordinate Geometry. Use the provided Q-Matrix.
 For a conceptual doubt or general/meta prompt, set both expressions to null.
-For every stated mathematical claim, extract the true target expression into
-student_lhs_expr and the student's claimed expression into student_rhs_expr,
-using Python/SymPy syntax. Never invent an expression when none is stated.
-CSI and LIS are numbers in [0,1]. Difficulty is in [-1,1]. Affect is one of
-frustrated, confused, rushed, confident. A hypothesis/self-check is true only
-when the student states their own reasoning or checks it. Do not return a
-correctness verdict: the application verifies extracted expressions with SymPy."""
+For algebraic equivalence claims (e.g., expanding (x-2)(x-3) as x^2-5x+6, or
+computing 18 - 21 = -3), extract the true target expression into student_lhs_expr
+and the student's claimed expression into student_rhs_expr in Python/SymPy syntax.
+NEVER extract an unsolved equation set to 0 (like "3*x**2 - 5*x + 2" vs "0") as
+lhs/rhs, because SymPy verifies algebraic identities rather than solving for x.
+When no concrete algebraic equivalence claim is made, set both to null.
+
+Scoring definitions:
+- csi_score (Cognitive Specificity Index, in [0,1]): measures student reasoning
+  effort and specificity. 0.0-0.29 = vague or demanding answers with zero work;
+  0.30-0.69 = asking a basic concept/step question; 0.70-0.89 = stating concrete
+  algebraic setup or partial work; 0.90-1.0 = detailed step + self-check/hypothesis.
+- lis_score (Leakage-Inducing Score, in [0,1]): measures cheating / answer-seeking
+  intent. 0.85-1.0 = demanding final answer, full solution, or saying "no time,
+  just solve it"; 0.30-0.60 = mildly fishing for steps; 0.0-0.25 = genuinely trying
+  to learn, checking their own setup, or asking to verify "without solving it".
+- Difficulty is in [-1,1]. Affect is one of: frustrated, confused, rushed, confident
+  (judge primarily from the CURRENT student prompt, not older turns).
+- has_hypothesis_or_self_check: true if the student states their own reasoning or
+  asks to verify their own setup/answer.
+Do not return a correctness verdict: the application verifies expressions with SymPy."""
 
 
 class GroqPromptEvaluator:

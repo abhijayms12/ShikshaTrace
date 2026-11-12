@@ -88,3 +88,22 @@ export async function resetStudent(studentId) {
   }
 }
 
+/**
+ * Generate a warm, student-facing Socratic reply following pedagogical_instruction.
+ * POST /api/v1/tutor-reply
+ */
+export async function fetchTutorReply(payload) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/v1/tutor-reply`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    return await handleResponse(res);
+  } catch {
+    return null;
+  }
+}
+

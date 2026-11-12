@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { evaluatePrompt, getStudentProfile, resetStudent, ApiError } from "./api/client.js";
+import { evaluatePrompt, fetchTutorReply, getStudentProfile, resetStudent, ApiError } from "./api/client.js";
 import KPICards from "./components/KPICards.jsx";
 import MasteryHUD from "./components/MasteryHUD.jsx";
 import PrereqGraph from "./components/PrereqGraph.jsx";
@@ -113,11 +113,11 @@ export default function App() {
     }
   };
 
-  // Build a concise rolling chat history summary for the pipeline
+  // Build a concise rolling chat history summary (previous 2 turns only)
   const buildHistorySummary = (chatMessages) => {
-    return chatMessages
-      .slice(-6)
-      .map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content}`)
+    const prior = chatMessages.slice(0, -1).slice(-2);
+    return prior
+      .map((m) => `${m.role === "user" ? "Student" : "Tutor"}: ${m.content.slice(0, 160)}`)
       .join("\n");
   };
 
@@ -141,24 +141,6 @@ export default function App() {
       const evalResponse = await evaluatePrompt(studentId, userPrompt, historySummary);
       setLastEvaluation(evalResponse);
 
-      const assistantMsg = {
-        role: "assistant",
-        content: evalResponse.pedagogical_instruction,
-        timestamp: new Date().toISOString(),
-        metadata: {
-          concept_id: evalResponse.identified_concept_id ?? evalResponse.concept_id,
-          concept_name: evalResponse.identified_concept_name ?? evalResponse.concept_name,
-          prompt_level: evalResponse.prompt_level,
-          csi_score: evalResponse.csi_score,
-          lis_score: evalResponse.lis_score,
-          xp_awarded: evalResponse.xp_awarded,
-          rl_action_type: evalResponse.rl_action_type,
-          bottleneck_concept_name: evalResponse.bottleneck_concept_name,
-        },
-      };
-
-      setMessages((prev) => [...prev, assistantMsg]);
-
       if (evalResponse.updated_mastery_vector) {
         setProfile((prev) => ({
           ...(prev || COLD_START_PROFILE),
@@ -173,6 +155,36 @@ export default function App() {
       }
 
       fetchProfile(studentId);
+
+      // Synthesize natural student-facing Socratic reply following pedagogical_instruction
+      const replyData = await fetchTutorReply({
+        current_prompt: userPrompt,
+        pedagogical_instruction: evalResponse.pedagogical_instruction,
+        chat_history_summary: historySummary,
+        affect_state: evalResponse.affect_state,
+        concept_name: evalResponse.identified_concept_name ?? "",
+        prompt_level: evalResponse.prompt_level,
+        rl_action_type: evalResponse.rl_action_type,
+      });
+
+      const assistantMsg = {
+        role: "assistant",
+        content: replyData?.reply || evalResponse.pedagogical_instruction,
+        timestamp: new Date().toISOString(),
+        metadata: {
+          concept_id: evalResponse.identified_concept_id ?? evalResponse.concept_id,
+          concept_name: evalResponse.identified_concept_name ?? evalResponse.concept_name,
+          prompt_level: evalResponse.prompt_level,
+          csi_score: evalResponse.csi_score,
+          lis_score: evalResponse.lis_score,
+          xp_awarded: evalResponse.xp_awarded,
+          rl_action_type: evalResponse.rl_action_type,
+          bottleneck_concept_name: evalResponse.bottleneck_concept_name,
+          pedagogical_instruction: evalResponse.pedagogical_instruction,
+        },
+      };
+
+      setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
       const errorMsg =
         err instanceof ApiError
