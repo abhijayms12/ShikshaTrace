@@ -129,6 +129,29 @@ export async function evaluatePrompt(studentId, prompt, historySummary = "") {
 }
 
 /**
+ * Evaluate a photo of handwritten math steps (PNG/JPEG/WebP base64 data URL).
+ * POST /api/v1/evaluate-image
+ */
+export async function evaluateImage(studentId, imageDataUrl, caption = "", historySummary = "") {
+  try {
+    const res = await fetch(`${BASE_URL}/api/v1/evaluate-image`, {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        student_id: studentId,
+        image_data_url: imageDataUrl,
+        caption: caption || "",
+        chat_history_summary: historySummary || "",
+      }),
+    });
+    return await handleResponse(res);
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError("Failed to upload photo to ShikshaTrace backend. Please check that FastAPI is running on port 8000.");
+  }
+}
+
+/**
  * Fetch a student's profile (mastery vector, XP, error streak, history).
  * GET /api/v1/student/{studentId}/profile
  */

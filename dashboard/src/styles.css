@@ -1603,3 +1603,94 @@ button:active:not(:disabled) {
   padding: 12px 14px;
   color: #78350F;
 }
+
+
+/* ========================================================================= */
+/* Multimodal Photo Upload Button, Preview Strip & Chat Thumbnail            */
+/* ========================================================================= */
+.btn-photo-upload {
+  align-self: stretch;
+  min-width: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(31, 61, 43, 0.22));
+  background: var(--sand-pale, #FAF6EE);
+  color: var(--forest-deep, #142A1D);
+  font-size: 1.25rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.btn-photo-upload:hover:not(:disabled) {
+  background: var(--sand-light, #EFE5D1);
+  transform: translateY(-1px);
+}
+
+.btn-photo-upload:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.photo-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(239, 229, 209, 0.72);
+  border: 1px solid rgba(31, 61, 43, 0.2);
+}
+
+.photo-preview-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(31, 61, 43, 0.25);
+}
+
+.photo-preview-name {
+  flex: 1;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--forest-deep, #142A1D);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-remove-photo {
+  background: #FEF2F2;
+  color: #991B1B;
+  border: 1px solid rgba(185, 28, 28, 0.28);
+  border-radius: 999px;
+  width: 26px;
+  height: 26px;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.photo-error-note {
+  font-size: 0.78rem;
+  color: #991B1B;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.chat-uploaded-photo {
+  display: block;
+  max-width: 260px;
+  max-height: 200px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  object-fit: contain;
+  background: rgba(0, 0, 0, 0.08);
+}

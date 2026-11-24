@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     JWT_EXPIRE_SECONDS: int = 86400
     OAUTH_REQUIRED: bool = False
 
+    # Vision / Photo OCR settings (Groq Vision or free-tier Gemini Vision)
+    VISION_MODEL: str = ""
+    GEMINI_API_KEY: str = ""
+    GEMINI_VISION_MODEL: str = "gemini-2.5-flash"
+
     # Provide lowercase properties for seamless backward compatibility
     @property
     def use_real_evaluator(self) -> bool:
@@ -92,6 +97,18 @@ class Settings(BaseSettings):
     @property
     def oauth_configured(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def vision_model(self) -> str:
+        return self.VISION_MODEL.strip()
+
+    @property
+    def gemini_api_key(self) -> str:
+        return self.GEMINI_API_KEY.strip()
+
+    @property
+    def gemini_vision_model(self) -> str:
+        return self.GEMINI_VISION_MODEL.strip() or "gemini-2.5-flash"
 
 
 def get_settings() -> Settings:

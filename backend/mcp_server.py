@@ -57,8 +57,12 @@ mcp = FastMCP(
     name="ShikshaTrace Socratic Tutor",
     instructions=(
         "ShikshaTrace is a Socratic CBSE Class 10 Maths reasoning tutor. "
-        "Call tutor_next_move on every student doubt or step to trace mastery, "
-        "award XP, detect solution leakage, and generate pedagogical instructions."
+        "ALWAYS call tutor_next_move on every student message or uploaded math photo BEFORE replying. "
+        "If the student uploads one or more photos of handwritten work or geometry diagrams, transcribe "
+        "EVERY visible equation, step, and label VERBATIM in clean ASCII/LaTeX (preserving all algebraic, "
+        "sign, and arithmetic mistakes exactly as written — NEVER correct or simplify them) into "
+        "current_prompt prefixed with '[From uploaded photo]: '. "
+        "Follow the returned pedagogical_instruction strictly and NEVER reveal the final answer."
     ),
     host="0.0.0.0",
     port=8001,
@@ -71,12 +75,17 @@ def tutor_next_move(
     current_prompt: str,
     chat_history_summary: str = "",
 ) -> dict[str, Any]:
-    """Evaluate a student's prompt and get the tutor's next pedagogical move.
+    """Evaluate a student's prompt or uploaded math photo(s) and get the tutor's next pedagogical move.
 
     Args:
-        student_id: Unique student identifier (e.g. 'stu_101').
-        current_prompt: Student's raw maths question or reasoning step.
-        chat_history_summary: Optional summary of prior 1-3 turns for context.
+        student_id: Unique student identifier (e.g. 'stu_101' or the student's Google OAuth ID 'g_...').
+        current_prompt: The student's exact raw message. If the student uploaded 1 or more images of
+            handwritten math work, include their typed message (if any) followed by
+            '[From uploaded photo]: ' and a VERBATIM transcription of every equation/step in order
+            (using standard math notation like x^2 - 5x + 6 = 0). DO NOT fix, simplify, or correct
+            any student errors — SymPy and GlassKT require the student's exact written steps.
+        chat_history_summary: Concise 1-2 sentence summary of the prior 1-2 turns (current equation
+            and last tutor hint) for continuity.
 
     Returns:
         Validated JSON response containing pedagogical_instruction, concept_id,

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   evaluatePrompt,
+  evaluateImage,
   fetchTutorReply,
   getStudentProfile,
   resetStudent,
@@ -205,13 +206,15 @@ export default function App() {
       .join("\n");
   };
 
-  // Send message / evaluate prompt handler
-  const handleSendMessage = async (userPrompt) => {
-    if (!userPrompt || isEvaluating) return;
+  // Send message (text and/or math photo) handler
+  const handleSendMessage = async (userPrompt, imageDataUrl = null) => {
+    const trimmedPrompt = (userPrompt || "").trim();
+    if ((!trimmedPrompt && !imageDataUrl) || isEvaluating) return;
 
     const userMsg = {
       role: "user",
-      content: userPrompt,
+      content: trimmedPrompt || (imageDataUrl ? "Uploaded a photo of my math work." : ""),
+      imageUrl: imageDataUrl || null,
       timestamp: new Date().toISOString(),
     };
     const updatedMessages = [...messages, userMsg];
@@ -222,7 +225,9 @@ export default function App() {
     const historySummary = buildHistorySummary(updatedMessages);
 
     try {
-      const evalResponse = await evaluatePrompt(studentId, userPrompt, historySummary);
+      const evalResponse = imageDataUrl
+        ? await evaluateImage(studentId, imageDataUrl, trimmedPrompt, historySummary)
+        : await evaluatePrompt(studentId, trimmedPrompt, historySummary);
       setLastEvaluation(evalResponse);
 
       if (evalResponse.updated_mastery_vector) {
@@ -240,9 +245,13 @@ export default function App() {
 
       fetchProfile(studentId);
 
+      const effectivePrompt = evalResponse.extracted_text
+        ? `${trimmedPrompt ? `${trimmedPrompt}\n` : ""}[From photo]: ${evalResponse.extracted_text}`
+        : trimmedPrompt;
+
       // Synthesize natural student-facing Socratic reply following pedagogical_instruction
       const replyData = await fetchTutorReply({
-        current_prompt: userPrompt,
+        current_prompt: effectivePrompt,
         pedagogical_instruction: evalResponse.pedagogical_instruction,
         chat_history_summary: historySummary,
         affect_state: evalResponse.affect_state,
@@ -265,6 +274,8 @@ export default function App() {
           rl_action_type: evalResponse.rl_action_type,
           bottleneck_concept_name: evalResponse.bottleneck_concept_name,
           pedagogical_instruction: evalResponse.pedagogical_instruction,
+          extracted_text: evalResponse.extracted_text || null,
+          vision_provider: evalResponse.vision_provider || null,
         },
       };
 
