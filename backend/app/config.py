@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "shikshatrace-dev-jwt-secret-change-in-prod"
     JWT_EXPIRE_SECONDS: int = 86400
     OAUTH_REQUIRED: bool = False
+    MCP_PUBLIC_URL: str = ""
+    MCP_OAUTH_ENABLED: bool = False
 
     # Vision / Photo OCR settings (Groq Vision or free-tier Gemini Vision)
     VISION_MODEL: str = ""
@@ -107,6 +109,14 @@ class Settings(BaseSettings):
     @property
     def oauth_configured(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def mcp_public_url(self) -> str:
+        return self.MCP_PUBLIC_URL.strip().rstrip("/")
+
+    @property
+    def mcp_oauth_enabled(self) -> bool:
+        return bool(self.MCP_OAUTH_ENABLED and self.oauth_configured and self.mcp_public_url)
 
     @property
     def vision_model(self) -> str:
