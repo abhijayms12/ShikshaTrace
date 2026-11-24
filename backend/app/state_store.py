@@ -8,7 +8,10 @@ Cold start: mastery_vector = [0.50] * 15, total_xp = 0, error_streak = 0, histor
 """
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any, Optional
+
+import httpx
 
 from shared.constants import (
     COLD_START_ERROR_STREAK,
@@ -33,6 +36,49 @@ def create_cold_start_profile(student_id: str) -> StudentProfile:
         mastery_vector=[COLD_START_MASTERY] * NUM_CONCEPTS,
         history=[],
     )
+
+
+def apply_student_update(
+    profile: StudentProfile,
+    new_mastery: list[float] | None = None,
+    xp_awarded: int = 0,
+    is_step_correct: int = -1,
+    history_entry: HistoryEntry | dict[str, Any] | None = None,
+    current_level: int | None = None,
+    bottleneck_concept_id: int | None = None,
+    bottleneck_concept_name: str | None = None,
+    affect_state: AffectState | str | None = None,
+) -> StudentProfile:
+    """Apply contract-compliant mastery, XP, streak, and history updates to a StudentProfile."""
+    if is_step_correct == 1:
+        profile.error_streak = 0
+        if new_mastery is not None:
+            profile.mastery_vector = new_mastery
+    elif is_step_correct == 0:
+        profile.error_streak += 1
+        if new_mastery is not None:
+            profile.mastery_vector = new_mastery
+
+    profile.total_xp += xp_awarded
+    if current_level is not None:
+        profile.current_level = current_level
+    if bottleneck_concept_id is not None:
+        profile.bottleneck_concept_id = bottleneck_concept_id
+    if bottleneck_concept_name is not None:
+        profile.bottleneck_concept_name = bottleneck_concept_name
+    if affect_state is not None:
+        profile.affect_state = (
+            affect_state if isinstance(affect_state, AffectState) else AffectState(affect_state)
+        )
+    if history_entry is not None:
+        entry = (
+            history_entry
+            if isinstance(history_entry, HistoryEntry)
+            else HistoryEntry.model_validate(history_entry)
+        )
+        profile.history.append(entry)
+    profile.history = profile.history[-MAX_HISTORY:]
+    return profile
 
 
 class BaseStateStore:
@@ -277,11 +323,155 @@ class RedisStateStore(BaseStateStore):
             log.warning("Redis set_engine_history failed (%s)", exc)
 
 
-def create_state_store(redis_url: str | None = None) -> BaseStateStore:
+class SupabaseStateStore(BaseStateStore):
+    """Persistent PostgreSQL state store backed by Supabase PostgREST API."""
+
+    def __init__(self, supabase_url: str, supabase_key: str, table: str = "student_states"):
+        cleaned = supabase_url.strip().rstrip("/")
+        if cleaned.endswith("/rest/v1"):
+            cleaned = cleaned[: -len("/rest/v1")]
+        self.base_url = cleaned
+        self.table = table
+        self.rest_url = f"{self.base_url}/rest/v1/{self.table}"
+        self.headers = {
+            "apikey": supabase_key,
+            "Authorization": f"Bearer {supabase_key}",
+            "Content-Type": "application/json",
+        }
+        # Verify table reachability once on startup
+        with httpx.Client(timeout=8.0) as client:
+            resp = client.get(f"{self.rest_url}?select=student_id&limit=1", headers=self.headers)
+            resp.raise_for_status()
+
+    def _fetch_row(self, student_id: str, select: str = "profile_json,engine_history") -> dict[str, Any] | None:
+        with httpx.Client(timeout=8.0) as client:
+            resp = client.get(
+                self.rest_url,
+                headers=self.headers,
+                params={"student_id": f"eq.{student_id}", "select": select, "limit": "1"},
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+            return rows[0] if rows else None
+
+    def _upsert_row(self, payload: dict[str, Any]) -> None:
+        headers = {**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"}
+        with httpx.Client(timeout=8.0) as client:
+            resp = client.post(
+                self.rest_url,
+                headers=headers,
+                params={"on_conflict": "student_id"},
+                json=payload,
+            )
+            resp.raise_for_status()
+
+    def get_student_state(self, student_id: str) -> StudentProfile:
+        try:
+            row = self._fetch_row(student_id, select="profile_json")
+            if not row or not row.get("profile_json"):
+                return create_cold_start_profile(student_id)
+            return StudentProfile.model_validate(row["profile_json"])
+        except Exception as exc:
+            log.warning("Supabase get_student_state failed (%s); returning cold start profile", exc)
+            return create_cold_start_profile(student_id)
+
+    def update_student_state(
+        self,
+        student_id_or_profile: str | StudentProfile,
+        new_mastery: list[float] | None = None,
+        xp_awarded: int = 0,
+        is_step_correct: int = -1,
+        history_entry: HistoryEntry | dict[str, Any] | None = None,
+        current_level: int | None = None,
+        bottleneck_concept_id: int | None = None,
+        bottleneck_concept_name: str | None = None,
+        affect_state: AffectState | str | None = None,
+    ) -> StudentProfile:
+        if isinstance(student_id_or_profile, StudentProfile):
+            profile = student_id_or_profile
+            profile.history = profile.history[-MAX_HISTORY:]
+        else:
+            profile = self.get_student_state(student_id_or_profile)
+            apply_student_update(
+                profile,
+                new_mastery=new_mastery,
+                xp_awarded=xp_awarded,
+                is_step_correct=is_step_correct,
+                history_entry=history_entry,
+                current_level=current_level,
+                bottleneck_concept_id=bottleneck_concept_id,
+                bottleneck_concept_name=bottleneck_concept_name,
+                affect_state=affect_state,
+            )
+
+        try:
+            self._upsert_row(
+                {
+                    "student_id": profile.student_id,
+                    "profile_json": profile.model_dump(mode="json"),
+                    "total_xp": profile.total_xp,
+                    "current_level": profile.current_level if profile.current_level is not None else 1,
+                    "bottleneck_concept_id": profile.bottleneck_concept_id,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+        except Exception as exc:
+            log.warning("Supabase update_student_state write failed (%s)", exc)
+        return profile
+
+    def reset_student_state(self, student_id: str) -> StudentProfile:
+        try:
+            with httpx.Client(timeout=8.0) as client:
+                resp = client.delete(
+                    self.rest_url,
+                    headers=self.headers,
+                    params={"student_id": f"eq.{student_id}"},
+                )
+                resp.raise_for_status()
+        except Exception as exc:
+            log.warning("Supabase reset_student_state failed (%s)", exc)
+        return create_cold_start_profile(student_id)
+
+    def get_engine_history(self, student_id: str) -> list[dict[str, Any]]:
+        try:
+            row = self._fetch_row(student_id, select="engine_history")
+            if not row:
+                return []
+            hist = row.get("engine_history")
+            return list(hist) if isinstance(hist, list) else []
+        except Exception as exc:
+            log.warning("Supabase get_engine_history failed (%s); returning empty history", exc)
+            return []
+
+    def set_engine_history(self, student_id: str, history: list[dict[str, Any]]) -> None:
+        try:
+            existing = self._fetch_row(student_id, select="student_id,profile_json")
+            payload: dict[str, Any] = {
+                "student_id": student_id,
+                "engine_history": history,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            if not existing:
+                payload["profile_json"] = create_cold_start_profile(student_id).model_dump(mode="json")
+            self._upsert_row(payload)
+        except Exception as exc:
+            log.warning("Supabase set_engine_history failed (%s)", exc)
+
+
+def create_state_store(
+    redis_url: str | None = None,
+    supabase_url: str | None = None,
+    supabase_key: str | None = None,
+) -> BaseStateStore:
     """Create state store instance.
 
-    Uses Redis if redis_url is provided and responsive; falls back to in-memory store.
+    Priority: Supabase (PostgreSQL) -> Redis -> In-Memory fallback.
     """
+    if supabase_url and supabase_url.strip() and supabase_key and supabase_key.strip():
+        try:
+            return SupabaseStateStore(supabase_url.strip(), supabase_key.strip())
+        except Exception as exc:
+            log.warning("Supabase connection failed (%s); checking Redis/in-memory fallback", exc)
     if redis_url and redis_url.strip():
         try:
             return RedisStateStore(redis_url.strip())

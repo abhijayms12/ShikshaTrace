@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     USE_REAL_PATHFORGE: bool = False
     DEMO_MODE: bool = False
     REDIS_URL: str | None = None
+    SUPABASE_URL: str = ""
+    SUPABASE_KEY: str = ""
     DATA_DIR: str = "data"
     HOST: str = "0.0.0.0"
     PORT: int = 8000
@@ -53,6 +55,14 @@ class Settings(BaseSettings):
     @property
     def redis_url(self) -> str | None:
         return self.REDIS_URL
+
+    @property
+    def supabase_url(self) -> str:
+        return self.SUPABASE_URL.strip().rstrip("/")
+
+    @property
+    def supabase_key(self) -> str:
+        return self.SUPABASE_KEY.strip()
 
     @property
     def data_dir(self) -> str:
