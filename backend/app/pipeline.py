@@ -142,7 +142,8 @@ class OrchestrationPipeline:
         )
         new_mastery = out["mastery_vector"]
         bottleneck = out["bottleneck_concept_id"]
-        self.store.set_engine_history(req.student_id, out.get("history", []))
+        if ev.is_step_correct != -1:
+            self.store.set_engine_history(req.student_id, out.get("history", []))
 
         # Update error streak logic
         streak = profile.error_streak

@@ -49,6 +49,21 @@ def _fallback_student_reply(instruction: str) -> str:
     return f"Let's work through this step by step together! {question}"
 
 
+def _sync_oauth_identity(request: Request, user: dict | None) -> None:
+    """Persist verified Google OAuth email/name/avatar into students table (cached once per process)."""
+    if not user or not user.get("student_id"):
+        return
+    store = getattr(request.app.state.pipeline, "store", None)
+    if store is not None and hasattr(store, "upsert_student_identity"):
+        store.upsert_student_identity(
+            student_id=user["student_id"],
+            email=user.get("email", ""),
+            display_name=user.get("name", ""),
+            avatar_url=user.get("picture", ""),
+            auth_provider="google",
+        )
+
+
 @router.post("/evaluate-prompt", response_model=PromptEvaluationResponse, operation_id="evaluate_student_prompt")
 def evaluate_prompt(
     body: PromptEvaluationRequest,
@@ -57,7 +72,8 @@ def evaluate_prompt(
 ) -> PromptEvaluationResponse:
     """Evaluate a student's message, score diagnostic metrics, update knowledge state, and return pedagogical instruction."""
     if user is not None:
-        # Enforce authenticated student identity so one user cannot overwrite another's mastery
+        # Enforce authenticated student identity & sync OAuth profile metadata
+        _sync_oauth_identity(request, user)
         body = body.model_copy(update={"student_id": user["student_id"]})
     return request.app.state.pipeline.evaluate(body)
 
@@ -69,6 +85,7 @@ def evaluate_image(
     user: dict | None = Depends(get_optional_user),
 ) -> EvaluateImageResponse:
     """Transcribe a photo of handwritten math steps via Vision LLM and run the full Socratic pipeline."""
+    _sync_oauth_identity(request, user)
     student_id = user["student_id"] if user is not None else body.student_id
     vision_out = extract_math_from_image(
         image_data_url=body.image_data_url,

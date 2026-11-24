@@ -8,6 +8,7 @@ Cold start: mastery_vector = [0.50] * 15, total_xp = 0, error_streak = 0, histor
 """
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -357,30 +358,37 @@ class SupabaseStateStore(BaseStateStore):
             "Authorization": f"Bearer {supabase_key}",
             "Content-Type": "application/json",
         }
+        # Reuse a single keep-alive HTTP client so we don't repeat TLS handshakes every query
+        self._client = httpx.Client(
+            headers=self.headers,
+            timeout=10.0,
+            limits=httpx.Limits(max_connections=10, max_keepalive_connections=6),
+        )
+        self._known_students: set[str] = set()
+        self._synced_identities: set[str] = set()
         # Verify normalized schema reachability once on startup
-        with httpx.Client(timeout=8.0) as client:
-            resp = client.get(f"{self.rest_base}/students?select=student_id&limit=1", headers=self.headers)
-            resp.raise_for_status()
+        resp = self._client.get(f"{self.rest_base}/students?select=student_id&limit=1")
+        resp.raise_for_status()
 
     def _table_url(self, table: str) -> str:
         return f"{self.rest_base}/{table}"
 
     def _upsert(self, table: str, payload: dict[str, Any] | list[dict[str, Any]], on_conflict: str) -> None:
-        headers = {**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"}
-        with httpx.Client(timeout=8.0) as client:
-            resp = client.post(
-                self._table_url(table),
-                headers=headers,
-                params={"on_conflict": on_conflict},
-                json=payload,
-            )
-            resp.raise_for_status()
+        resp = self._client.post(
+            self._table_url(table),
+            headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+            params={"on_conflict": on_conflict},
+            json=payload,
+        )
+        resp.raise_for_status()
 
     def _insert(self, table: str, payload: dict[str, Any] | list[dict[str, Any]]) -> None:
-        headers = {**self.headers, "Prefer": "return=minimal"}
-        with httpx.Client(timeout=8.0) as client:
-            resp = client.post(self._table_url(table), headers=headers, json=payload)
-            resp.raise_for_status()
+        resp = self._client.post(
+            self._table_url(table),
+            headers={"Prefer": "return=minimal"},
+            json=payload,
+        )
+        resp.raise_for_status()
 
     def upsert_student_identity(
         self,
@@ -390,6 +398,11 @@ class SupabaseStateStore(BaseStateStore):
         avatar_url: str = "",
         auth_provider: str = "google",
     ) -> None:
+        if not (email or display_name or avatar_url):
+            return
+        cache_key = f"{student_id}:{email}:{display_name}"
+        if cache_key in self._synced_identities:
+            return
         try:
             self._upsert(
                 "students",
@@ -403,46 +416,40 @@ class SupabaseStateStore(BaseStateStore):
                 },
                 on_conflict="student_id",
             )
+            self._known_students.add(student_id)
+            self._synced_identities.add(cache_key)
         except Exception as exc:
             log.warning("Supabase upsert_student_identity failed (%s)", exc)
 
     def get_student_state(self, student_id: str) -> StudentProfile:
         try:
-            with httpx.Client(timeout=8.0) as client:
-                s_resp = client.get(
+            def _get_student():
+                r = self._client.get(
                     self._table_url("students"),
-                    headers=self.headers,
                     params={
                         "student_id": f"eq.{student_id}",
                         "select": "student_id,total_xp,error_streak,current_level,affect_state,bottleneck_concept_id",
                         "limit": "1",
                     },
                 )
-                s_resp.raise_for_status()
-                rows = s_resp.json()
-                if not rows:
-                    return create_cold_start_profile(student_id)
-                student_row = rows[0]
+                r.raise_for_status()
+                return r.json()
 
-                m_resp = client.get(
+            def _get_mastery():
+                r = self._client.get(
                     self._table_url("student_mastery"),
-                    headers=self.headers,
                     params={
                         "student_id": f"eq.{student_id}",
                         "select": "concept_id,mastery_score",
                         "order": "concept_id.asc",
                     },
                 )
-                m_resp.raise_for_status()
-                mastery = [COLD_START_MASTERY] * NUM_CONCEPTS
-                for mrow in m_resp.json():
-                    cid = int(mrow["concept_id"])
-                    if 0 <= cid < NUM_CONCEPTS:
-                        mastery[cid] = float(mrow["mastery_score"])
+                r.raise_for_status()
+                return r.json()
 
-                t_resp = client.get(
+            def _get_turns():
+                r = self._client.get(
                     self._table_url("interaction_turns"),
-                    headers=self.headers,
                     params={
                         "student_id": f"eq.{student_id}",
                         "select": "turn_timestamp,prompt_text,concept_id,is_step_correct,csi_score,lis_score,prompt_level,xp_awarded,affect_state,rl_action_type",
@@ -450,24 +457,44 @@ class SupabaseStateStore(BaseStateStore):
                         "limit": str(MAX_HISTORY),
                     },
                 )
-                t_resp.raise_for_status()
-                turn_rows = list(reversed(t_resp.json()))
-                history = [
-                    HistoryEntry(
-                        timestamp=str(t["turn_timestamp"]),
-                        prompt=str(t["prompt_text"]),
-                        concept_id=int(t["concept_id"]),
-                        concept_name=CONCEPT_NAMES.get(int(t["concept_id"]), f"CONCEPT_{t['concept_id']}"),
-                        is_step_correct=int(t["is_step_correct"]),
-                        csi_score=float(t["csi_score"]),
-                        lis_score=float(t["lis_score"]),
-                        prompt_level=int(t["prompt_level"]),
-                        xp_awarded=int(t["xp_awarded"]),
-                        affect_state=AffectState(t["affect_state"]),
-                        rl_action_type=RLAction(t["rl_action_type"]),
-                    )
-                    for t in turn_rows
-                ]
+                r.raise_for_status()
+                return r.json()
+
+            # Execute all 3 independent table reads concurrently over keep-alive connections
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                f_student = pool.submit(_get_student)
+                f_mastery = pool.submit(_get_mastery)
+                f_turns = pool.submit(_get_turns)
+                rows = f_student.result()
+                if not rows:
+                    return create_cold_start_profile(student_id)
+                student_row = rows[0]
+                mastery_rows = f_mastery.result()
+                turn_rows = list(reversed(f_turns.result()))
+
+            self._known_students.add(student_id)
+            mastery = [COLD_START_MASTERY] * NUM_CONCEPTS
+            for mrow in mastery_rows:
+                cid = int(mrow["concept_id"])
+                if 0 <= cid < NUM_CONCEPTS:
+                    mastery[cid] = float(mrow["mastery_score"])
+
+            history = [
+                HistoryEntry(
+                    timestamp=str(t["turn_timestamp"]),
+                    prompt=str(t["prompt_text"]),
+                    concept_id=int(t["concept_id"]),
+                    concept_name=CONCEPT_NAMES.get(int(t["concept_id"]), f"CONCEPT_{t['concept_id']}"),
+                    is_step_correct=int(t["is_step_correct"]),
+                    csi_score=float(t["csi_score"]),
+                    lis_score=float(t["lis_score"]),
+                    prompt_level=int(t["prompt_level"]),
+                    xp_awarded=int(t["xp_awarded"]),
+                    affect_state=AffectState(t["affect_state"]),
+                    rl_action_type=RLAction(t["rl_action_type"]),
+                )
+                for t in turn_rows
+            ]
 
             b_id = student_row.get("bottleneck_concept_id")
             return StudentProfile(
@@ -522,7 +549,7 @@ class SupabaseStateStore(BaseStateStore):
 
         now_iso = datetime.now(timezone.utc).isoformat()
         try:
-            # 1. Upsert parent student row
+            # 1. Upsert parent student row first (satisfies FK)
             self._upsert(
                 "students",
                 {
@@ -540,8 +567,9 @@ class SupabaseStateStore(BaseStateStore):
                 },
                 on_conflict="student_id",
             )
+            self._known_students.add(profile.student_id)
 
-            # 2. Upsert all 15 normalized mastery rows
+            # 2. Upsert mastery rows & insert new turn in parallel
             mastery_rows = [
                 {
                     "student_id": profile.student_id,
@@ -551,128 +579,129 @@ class SupabaseStateStore(BaseStateStore):
                 }
                 for cid, score in enumerate(profile.mastery_vector[:NUM_CONCEPTS])
             ]
-            self._upsert("student_mastery", mastery_rows, on_conflict="student_id,concept_id")
-
-            # 3. Insert the new turn record (no raw image bytes, only text/transcribed math)
-            if latest_entry is not None:
-                is_photo = "[From uploaded photo]:" in latest_entry.prompt
-                self._insert(
-                    "interaction_turns",
-                    {
-                        "student_id": profile.student_id,
-                        "turn_timestamp": latest_entry.timestamp or now_iso,
-                        "prompt_text": latest_entry.prompt,
-                        "input_mode": "photo" if is_photo else "text",
-                        "concept_id": latest_entry.concept_id,
-                        "is_step_correct": latest_entry.is_step_correct,
-                        "csi_score": float(latest_entry.csi_score),
-                        "lis_score": float(latest_entry.lis_score),
-                        "prompt_level": int(latest_entry.prompt_level),
-                        "xp_awarded": int(latest_entry.xp_awarded),
-                        "affect_state": (
-                            latest_entry.affect_state.value
-                            if isinstance(latest_entry.affect_state, AffectState)
-                            else str(latest_entry.affect_state)
-                        ),
-                        "rl_action_type": (
-                            latest_entry.rl_action_type.value
-                            if isinstance(latest_entry.rl_action_type, RLAction)
-                            else str(latest_entry.rl_action_type)
-                        ),
-                        "bottleneck_concept_id": profile.bottleneck_concept_id,
-                    },
-                )
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_m = pool.submit(self._upsert, "student_mastery", mastery_rows, "student_id,concept_id")
+                f_t = None
+                if latest_entry is not None:
+                    is_photo = "[From uploaded photo]:" in latest_entry.prompt
+                    f_t = pool.submit(
+                        self._insert,
+                        "interaction_turns",
+                        {
+                            "student_id": profile.student_id,
+                            "turn_timestamp": latest_entry.timestamp or now_iso,
+                            "prompt_text": latest_entry.prompt,
+                            "input_mode": "photo" if is_photo else "text",
+                            "concept_id": latest_entry.concept_id,
+                            "is_step_correct": latest_entry.is_step_correct,
+                            "csi_score": float(latest_entry.csi_score),
+                            "lis_score": float(latest_entry.lis_score),
+                            "prompt_level": int(latest_entry.prompt_level),
+                            "xp_awarded": int(latest_entry.xp_awarded),
+                            "affect_state": (
+                                latest_entry.affect_state.value
+                                if isinstance(latest_entry.affect_state, AffectState)
+                                else str(latest_entry.affect_state)
+                            ),
+                            "rl_action_type": (
+                                latest_entry.rl_action_type.value
+                                if isinstance(latest_entry.rl_action_type, RLAction)
+                                else str(latest_entry.rl_action_type)
+                            ),
+                            "bottleneck_concept_id": profile.bottleneck_concept_id,
+                        },
+                    )
+                f_m.result()
+                if f_t is not None:
+                    f_t.result()
         except Exception as exc:
             log.warning("Supabase update_student_state write failed (%s)", exc)
         return profile
 
     def reset_student_state(self, student_id: str) -> StudentProfile:
         try:
-            with httpx.Client(timeout=8.0) as client:
-                # Reset child tables while keeping student OAuth identity (email/name/avatar) if present
-                for table in ("student_mastery", "interaction_turns", "glasskt_trajectories"):
-                    resp = client.delete(
-                        self._table_url(table),
-                        headers=self.headers,
-                        params={"student_id": f"eq.{student_id}"},
-                    )
-                    resp.raise_for_status()
-                # Reset KPIs on students row if it exists
-                patch_resp = client.patch(
-                    self._table_url("students"),
-                    headers={**self.headers, "Prefer": "return=minimal"},
-                    params={"student_id": f"eq.{student_id}"},
-                    json={
-                        "total_xp": COLD_START_XP,
-                        "error_streak": COLD_START_ERROR_STREAK,
-                        "current_level": 1,
-                        "affect_state": "confident",
-                        "bottleneck_concept_id": None,
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    },
-                )
-                patch_resp.raise_for_status()
+            def _del(table: str) -> None:
+                r = self._client.delete(self._table_url(table), params={"student_id": f"eq.{student_id}"})
+                r.raise_for_status()
+
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                futs = [pool.submit(_del, t) for t in ("student_mastery", "interaction_turns", "glasskt_trajectories")]
+                for f in futs:
+                    f.result()
+
+            patch_resp = self._client.patch(
+                self._table_url("students"),
+                headers={"Prefer": "return=minimal"},
+                params={"student_id": f"eq.{student_id}"},
+                json={
+                    "total_xp": COLD_START_XP,
+                    "error_streak": COLD_START_ERROR_STREAK,
+                    "current_level": 1,
+                    "affect_state": "confident",
+                    "bottleneck_concept_id": None,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+            patch_resp.raise_for_status()
         except Exception as exc:
             log.warning("Supabase reset_student_state failed (%s)", exc)
         return create_cold_start_profile(student_id)
 
     def get_engine_history(self, student_id: str) -> list[dict[str, Any]]:
         try:
-            with httpx.Client(timeout=8.0) as client:
-                resp = client.get(
-                    self._table_url("glasskt_trajectories"),
-                    headers=self.headers,
-                    params={
-                        "student_id": f"eq.{student_id}",
-                        "select": "concept_id,required_concept_ids,correct,difficulty",
-                        "order": "step_index.asc",
-                    },
-                )
-                resp.raise_for_status()
-                return [
-                    {
-                        "concept_id": int(r["concept_id"]),
-                        "required_concept_ids": list(r.get("required_concept_ids") or []),
-                        "correct": int(r["correct"]),
-                        "difficulty": float(r.get("difficulty", 0.5)),
-                    }
-                    for r in resp.json()
-                ]
+            resp = self._client.get(
+                self._table_url("glasskt_trajectories"),
+                params={
+                    "student_id": f"eq.{student_id}",
+                    "select": "concept_id,required_concept_ids,correct,difficulty",
+                    "order": "step_index.asc",
+                },
+            )
+            resp.raise_for_status()
+            return [
+                {
+                    "concept_id": int(r["concept_id"]),
+                    "required_concept_ids": list(r.get("required_concept_ids") or []),
+                    "correct": int(r["correct"]),
+                    "difficulty": float(r.get("difficulty", 0.5)),
+                }
+                for r in resp.json()
+            ]
         except Exception as exc:
             log.warning("Supabase get_engine_history failed (%s); returning empty history", exc)
             return []
 
     def set_engine_history(self, student_id: str, history: list[dict[str, Any]]) -> None:
+        if not history:
+            return
         try:
-            # Ensure parent student row exists before inserting FK trajectory rows
-            self._upsert(
-                "students",
-                {"student_id": student_id, "updated_at": datetime.now(timezone.utc).isoformat()},
-                on_conflict="student_id",
-            )
-            with httpx.Client(timeout=8.0) as client:
-                del_resp = client.delete(
-                    self._table_url("glasskt_trajectories"),
-                    headers=self.headers,
-                    params={"student_id": f"eq.{student_id}"},
+            if student_id not in self._known_students:
+                self._upsert(
+                    "students",
+                    {"student_id": student_id, "updated_at": datetime.now(timezone.utc).isoformat()},
+                    on_conflict="student_id",
                 )
-                del_resp.raise_for_status()
+                self._known_students.add(student_id)
+            del_resp = self._client.delete(
+                self._table_url("glasskt_trajectories"),
+                params={"student_id": f"eq.{student_id}"},
+            )
+            del_resp.raise_for_status()
 
-            if history:
-                rows = [
-                    {
-                        "student_id": student_id,
-                        "step_index": idx,
-                        "concept_id": int(h["concept_id"]),
-                        "required_concept_ids": [int(c) for c in (h.get("required_concept_ids") or [])],
-                        "correct": int(h["correct"]),
-                        "difficulty": float(h.get("difficulty", 0.5)),
-                    }
-                    for idx, h in enumerate(history)
-                    if int(h.get("correct", -1)) in (0, 1)
-                ]
-                if rows:
-                    self._insert("glasskt_trajectories", rows)
+            rows = [
+                {
+                    "student_id": student_id,
+                    "step_index": idx,
+                    "concept_id": int(h["concept_id"]),
+                    "required_concept_ids": [int(c) for c in (h.get("required_concept_ids") or [])],
+                    "correct": int(h["correct"]),
+                    "difficulty": float(h.get("difficulty", 0.5)),
+                }
+                for idx, h in enumerate(history)
+                if int(h.get("correct", -1)) in (0, 1)
+            ]
+            if rows:
+                self._insert("glasskt_trajectories", rows)
         except Exception as exc:
             log.warning("Supabase set_engine_history failed (%s)", exc)
 

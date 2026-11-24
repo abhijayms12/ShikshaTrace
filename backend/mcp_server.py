@@ -45,6 +45,12 @@ MCP_INSTRUCTIONS = (
 )
 
 
+_backend_http = httpx.Client(
+    timeout=httpx.Timeout(30.0, connect=0.25),
+    limits=httpx.Limits(max_connections=10, max_keepalive_connections=6),
+)
+
+
 def _forward_to_backend(
     method: str,
     path: str,
@@ -58,14 +64,12 @@ def _forward_to_backend(
     if bearer_token:
         headers["Authorization"] = f"Bearer {bearer_token}"
     try:
-        timeout = httpx.Timeout(30.0, connect=0.2)
-        with httpx.Client(timeout=timeout) as client:
-            if method == "GET":
-                resp = client.get(f"{BACKEND_URL}{path}", headers=headers)
-            else:
-                resp = client.post(f"{BACKEND_URL}{path}", json=payload, headers=headers)
-            if resp.status_code == 200:
-                return resp.json()
+        if method == "GET":
+            resp = _backend_http.get(f"{BACKEND_URL}{path}", headers=headers)
+        else:
+            resp = _backend_http.post(f"{BACKEND_URL}{path}", json=payload, headers=headers)
+        if resp.status_code == 200:
+            return resp.json()
     except Exception:
         return None
     return None
