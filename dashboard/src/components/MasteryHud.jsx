@@ -44,15 +44,15 @@ export default function MasteryHUD({ profile }) {
         {/* Legend */}
         <div className="hud-legend">
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#1F6E43" }} />
+            <span className="legend-dot" style={{ background: "#10B981" }} />
             <span>&ge; 0.85 Mastered</span>
           </span>
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#C27803" }} />
+            <span className="legend-dot" style={{ background: "#D97706" }} />
             <span>0.50 - 0.84 Reinforce</span>
           </span>
           <span className="legend-item">
-            <span className="legend-dot" style={{ background: "#B91C1C" }} />
+            <span className="legend-dot" style={{ background: "#E11D48" }} />
             <span>&lt; 0.50 Critical</span>
           </span>
         </div>
@@ -85,15 +85,15 @@ export default function MasteryHUD({ profile }) {
             <XAxis
               type="number"
               domain={[0, 1]}
-              stroke="#5A6B5D"
+              stroke="#94A3B8"
               tickFormatter={(v) => `${(v * 100).toFixed(0)}%`}
-              tick={{ fontSize: 11, fill: "#2B4635", fontFamily: "Merriweather, Georgia, serif" }}
+              tick={{ fontSize: 11, fill: "#475569", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}
             />
             <YAxis
               type="category"
               dataKey="displayName"
               width={210}
-              stroke="#5A6B5D"
+              stroke="#94A3B8"
               tick={({ x, y, payload }) => {
                 const item = data.find((d) => d.displayName === payload.value);
                 const isBtn = item?.isBottleneck;

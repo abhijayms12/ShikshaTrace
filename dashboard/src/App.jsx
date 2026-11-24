@@ -24,9 +24,10 @@ const DEFAULT_STUDENT_ID = "stu_101";
 const POLL_INTERVAL_MS = 3000;
 
 const TABS = [
-  { id: "tutor", label: "Socratic Tutor & Telemetry", icon: "💬" },
-  { id: "mastery", label: "15-Concept Mastery HUD", icon: "📊" },
-  { id: "graph", label: "Prerequisite Knowledge Graph", icon: "🕸️" },
+  { id: "telemetry", label: "Live Telemetry", icon: "📊" },
+  { id: "mastery", label: "Mastery HUD", icon: "🎯" },
+  { id: "graph", label: "Prereq Graph", icon: "🕸️" },
+  { id: "tutor", label: "Standalone Chat", icon: "💬" },
 ];
 
 // Cold start initial profile matching shared/schemas.py
@@ -51,7 +52,7 @@ const INITIAL_MESSAGES = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("tutor");
+  const [activeTab, setActiveTab] = useState("telemetry");
   const [studentId, setStudentId] = useState(
     () => localStorage.getItem("shiksha_student_id") || DEFAULT_STUDENT_ID
   );
@@ -419,31 +420,18 @@ export default function App() {
 
       {/* Tab Content Area with Smooth Keyed Entrance Animation */}
       <main key={activeTab} className="tab-panel-animate" role="tabpanel">
-        {activeTab === "tutor" && (
-          <div className="split-screen-layout">
-            {/* Left Column: Socratic Chat Panel */}
-            <section className="column-left" aria-label="Socratic Chat Interface">
-              <ChatPanel
-                messages={messages}
-                onSendMessage={handleSendMessage}
-                isLoading={isEvaluating}
-                lastEvaluation={lastEvaluation}
-              />
-            </section>
-
-            {/* Right Column: KPI Cards & Turn History */}
-            <section className="column-right" aria-label="Live Telemetry & Turn History">
-              <KPICards
-                studentId={studentId}
-                onStudentIdChange={handleStudentIdChange}
-                onReset={handleReset}
-                profile={profile}
-                isResetting={isResetting}
-                isAuthenticated={Boolean(authUser)}
-              />
-              <HistoryTable history={profile?.history || []} />
-            </section>
-          </div>
+        {activeTab === "telemetry" && (
+          <section className="telemetry-main-layout" aria-label="Live Telemetry & Turn Diagnostics">
+            <KPICards
+              studentId={studentId}
+              onStudentIdChange={handleStudentIdChange}
+              onReset={handleReset}
+              profile={profile}
+              isResetting={isResetting}
+              isAuthenticated={Boolean(authUser)}
+            />
+            <HistoryTable history={profile?.history || []} />
+          </section>
         )}
 
         {activeTab === "mastery" && (
@@ -455,6 +443,17 @@ export default function App() {
         {activeTab === "graph" && (
           <section className="full-tab-layout" aria-label="Prerequisite Knowledge Graph">
             <PrereqGraph profile={profile} />
+          </section>
+        )}
+
+        {activeTab === "tutor" && (
+          <section className="chat-tab-layout" aria-label="Standalone Socratic Chat Interface">
+            <ChatPanel
+              messages={messages}
+              onSendMessage={handleSendMessage}
+              isLoading={isEvaluating}
+              lastEvaluation={lastEvaluation}
+            />
           </section>
         )}
       </main>

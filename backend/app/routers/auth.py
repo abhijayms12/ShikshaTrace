@@ -146,6 +146,18 @@ async def google_callback(
 
     google_sub = str(userinfo.get("sub", ""))
     student_id = derive_student_id(google_sub)
+
+    # Persist Google OAuth identity (email, display_name, avatar_url) to the database
+    pipeline = getattr(request.app.state, "pipeline", None)
+    if pipeline is not None and hasattr(pipeline.store, "upsert_student_identity"):
+        pipeline.store.upsert_student_identity(
+            student_id=student_id,
+            email=userinfo.get("email", ""),
+            display_name=userinfo.get("name", "Student"),
+            avatar_url=userinfo.get("picture", ""),
+            auth_provider="google",
+        )
+
     session_jwt = create_jwt(
         {
             "purpose": "session",

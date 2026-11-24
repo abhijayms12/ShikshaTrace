@@ -19,12 +19,12 @@ export const LEVEL_NAMES = {
   4: "Socratic Master",
 };
 
-// Dynamic color fills aligned with Forest Green & Sand Beige palette:
-// Forest Emerald (#1F6E43) for mastery >= 0.85
-// Warm Ochre (#C27803) for 0.50 <= mastery < 0.85
-// Terracotta Red (#B91C1C) for mastery < 0.50
+// Modern accessible color fills for Light Neumorphism palette:
+// Emerald (#10B981) for mastery >= 0.85
+// Amber (#D97706) for 0.50 <= mastery < 0.85
+// Rose (#E11D48) for mastery < 0.50
 export function masteryColor(m) {
-  if (m >= 0.85) return "#1F6E43";
-  if (m >= 0.5) return "#C27803";
-  return "#B91C1C";
+  if (m >= 0.85) return "#10B981";
+  if (m >= 0.5) return "#D97706";
+  return "#E11D48";
 }
