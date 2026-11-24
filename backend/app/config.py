@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     HOST: str = "0.0.0.0"
     PORT: int = 8000
 
+    # OAuth 2.0 (Google) & JWT session settings
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = ""
+    FRONTEND_URL: str = "http://localhost:5173"
+    JWT_SECRET: str = "shikshatrace-dev-jwt-secret-change-in-prod"
+    JWT_EXPIRE_SECONDS: int = 86400
+    OAUTH_REQUIRED: bool = False
+
     # Provide lowercase properties for seamless backward compatibility
     @property
     def use_real_evaluator(self) -> bool:
@@ -51,6 +60,38 @@ class Settings(BaseSettings):
     @property
     def port(self) -> int:
         return self.PORT
+
+    @property
+    def google_client_id(self) -> str:
+        return self.GOOGLE_CLIENT_ID.strip()
+
+    @property
+    def google_client_secret(self) -> str:
+        return self.GOOGLE_CLIENT_SECRET.strip()
+
+    @property
+    def google_redirect_uri(self) -> str:
+        return self.GOOGLE_REDIRECT_URI.strip()
+
+    @property
+    def frontend_url(self) -> str:
+        return self.FRONTEND_URL.strip() or "http://localhost:5173"
+
+    @property
+    def jwt_secret(self) -> str:
+        return self.JWT_SECRET
+
+    @property
+    def jwt_expire_seconds(self) -> int:
+        return self.JWT_EXPIRE_SECONDS
+
+    @property
+    def oauth_required(self) -> bool:
+        return self.OAUTH_REQUIRED
+
+    @property
+    def oauth_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
 
 
 def get_settings() -> Settings:

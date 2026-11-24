@@ -1480,3 +1480,126 @@ button:active:not(:disabled) {
     justify-content: center;
   }
 }
+
+
+/* ========================================================================= */
+/* OAuth 2.0 Sign-In Pill, User Chip & Gate Card                             */
+/* ========================================================================= */
+.btn-google-signin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--sand-pale, #FAF6EE);
+  color: var(--forest-deep, #142A1D);
+  border: 1px solid rgba(31, 61, 43, 0.25);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn-google-signin:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+.btn-google-large {
+  padding: 12px 26px;
+  font-size: 0.95rem;
+}
+
+.auth-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(250, 246, 238, 0.92);
+  border: 1px solid rgba(31, 61, 43, 0.22);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
+.auth-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(31, 61, 43, 0.25);
+}
+
+.auth-user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.auth-user-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--forest-deep, #142A1D);
+}
+
+.auth-sync-id {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-size: 0.68rem;
+  color: var(--forest-soft, #3A5F49);
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+.btn-auth-logout {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(185, 28, 28, 0.3);
+  background: #FEF2F2;
+  color: #991B1B;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-auth-logout:hover {
+  background: #FEE2E2;
+}
+
+.student-input-locked {
+  opacity: 0.85;
+  cursor: not-allowed;
+  background: rgba(232, 220, 196, 0.45);
+}
+
+.oauth-gate-container {
+  max-width: 520px;
+  margin: 48px auto;
+  padding: 0 16px;
+}
+
+.oauth-gate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 36px 28px;
+}
+
+.oauth-gate-card p {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--text-muted, #4B5D51);
+}
+
+.oauth-warning {
+  background: #FEF7E6;
+  border: 1px solid #F3D999;
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: #78350F;
+}

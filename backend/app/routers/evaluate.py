@@ -1,7 +1,8 @@
 import re
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
+from backend.app.auth import get_optional_user
 from shared.schemas import PromptEvaluationRequest, PromptEvaluationResponse
 
 router = APIRouter(prefix="/api/v1", tags=["evaluate"])
@@ -35,13 +36,24 @@ def _fallback_student_reply(instruction: str) -> str:
 
 
 @router.post("/evaluate-prompt", response_model=PromptEvaluationResponse, operation_id="evaluate_student_prompt")
-def evaluate_prompt(body: PromptEvaluationRequest, request: Request) -> PromptEvaluationResponse:
+def evaluate_prompt(
+    body: PromptEvaluationRequest,
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+) -> PromptEvaluationResponse:
     """Evaluate a student's message, score diagnostic metrics, update knowledge state, and return pedagogical instruction."""
+    if user is not None:
+        # Enforce authenticated student identity so one user cannot overwrite another's mastery
+        body = body.model_copy(update={"student_id": user["student_id"]})
     return request.app.state.pipeline.evaluate(body)
 
 
 @router.post("/tutor-reply", response_model=TutorReplyResponse)
-def tutor_reply(body: TutorReplyRequest, request: Request) -> TutorReplyResponse:
+def tutor_reply(
+    body: TutorReplyRequest,
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+) -> TutorReplyResponse:
     """Synthesize a warm, student-facing Socratic message following pedagogical_instruction."""
     pipeline = request.app.state.pipeline
     evaluator = getattr(pipeline, "evaluator", None)
