@@ -65,7 +65,11 @@ class OrchestrationPipeline:
 
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.store = create_state_store(settings.redis_url)
+        self.store = create_state_store(
+            settings.redis_url,
+            supabase_url=settings.supabase_url,
+            supabase_key=settings.supabase_key,
+        )
         self.slot_engine = SlotEngine()
         self.mock_evaluator = MockPromptEvaluator()
         self.mock_engine = MockGlassKTEngine(q_matrix_path="data/q_matrix.json")
@@ -138,7 +142,8 @@ class OrchestrationPipeline:
         )
         new_mastery = out["mastery_vector"]
         bottleneck = out["bottleneck_concept_id"]
-        self.store.set_engine_history(req.student_id, out.get("history", []))
+        if ev.is_step_correct != -1:
+            self.store.set_engine_history(req.student_id, out.get("history", []))
 
         # Update error streak logic
         streak = profile.error_streak

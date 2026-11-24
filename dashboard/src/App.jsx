@@ -1,5 +1,19 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { evaluatePrompt, fetchTutorReply, getStudentProfile, resetStudent, ApiError } from "./api/client.js";
+import {
+  evaluatePrompt,
+  evaluateImage,
+  fetchTutorReply,
+  getStudentProfile,
+  resetStudent,
+  getAuthStatus,
+  getAuthMe,
+  getGoogleLoginUrl,
+  getAuthToken,
+  setAuthToken,
+  clearAuthToken,
+  logoutUser,
+  ApiError,
+} from "./api/client.js";
 import KPICards from "./components/KPICards.jsx";
 import MasteryHUD from "./components/MasteryHUD.jsx";
 import PrereqGraph from "./components/PrereqGraph.jsx";
@@ -10,9 +24,10 @@ const DEFAULT_STUDENT_ID = "stu_101";
 const POLL_INTERVAL_MS = 3000;
 
 const TABS = [
-  { id: "tutor", label: "Socratic Tutor & Telemetry", icon: "💬" },
-  { id: "mastery", label: "15-Concept Mastery HUD", icon: "📊" },
-  { id: "graph", label: "Prerequisite Knowledge Graph", icon: "🕸️" },
+  { id: "telemetry", label: "Live Telemetry", icon: "📊" },
+  { id: "mastery", label: "Mastery HUD", icon: "🎯" },
+  { id: "graph", label: "Prereq Graph", icon: "🕸️" },
+  { id: "tutor", label: "Standalone Chat", icon: "💬" },
 ];
 
 // Cold start initial profile matching shared/schemas.py
@@ -37,7 +52,7 @@ const INITIAL_MESSAGES = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("tutor");
+  const [activeTab, setActiveTab] = useState("telemetry");
   const [studentId, setStudentId] = useState(
     () => localStorage.getItem("shiksha_student_id") || DEFAULT_STUDENT_ID
   );
@@ -48,12 +63,81 @@ export default function App() {
   const [isResetting, setIsResetting] = useState(false);
   const [isBackendOnline, setIsBackendOnline] = useState(true);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [authStatus, setAuthStatus] = useState({ oauth_configured: false, oauth_required: false });
+  const [authUser, setAuthUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [copiedId, setCopiedId] = useState(false);
 
   // Keep a ref to the latest studentId to prevent stale polling closures
   const studentIdRef = useRef(studentId);
   useEffect(() => {
     studentIdRef.current = studentId;
   }, [studentId]);
+
+  // Handle OAuth callback fragment (#token=... or #auth_error=...) and restore session on load
+  useEffect(() => {
+    let active = true;
+
+    async function initAuth() {
+      const hash = window.location.hash || "";
+      if (hash.includes("token=")) {
+        const params = new URLSearchParams(hash.slice(1));
+        const token = params.get("token");
+        if (token) {
+          setAuthToken(token);
+        }
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      } else if (hash.includes("auth_error=")) {
+        const params = new URLSearchParams(hash.slice(1));
+        setErrorMessage(`Google Sign-In failed: ${params.get("auth_error")}`);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+
+      const statusData = await getAuthStatus();
+      if (!active) return;
+      setAuthStatus(statusData);
+
+      if (getAuthToken()) {
+        try {
+          const me = await getAuthMe();
+          if (!active) return;
+          if (me?.authenticated && me.student_id) {
+            setAuthUser(me);
+            setStudentId(me.student_id);
+            localStorage.setItem("shiksha_student_id", me.student_id);
+          } else {
+            clearAuthToken();
+            setAuthUser(null);
+          }
+        } catch {
+          clearAuthToken();
+          if (active) setAuthUser(null);
+        }
+      }
+      if (active) setAuthLoading(false);
+    }
+
+    initAuth();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setAuthUser(null);
+    setStudentId(DEFAULT_STUDENT_ID);
+    localStorage.setItem("shiksha_student_id", DEFAULT_STUDENT_ID);
+    setMessages(INITIAL_MESSAGES);
+    setLastEvaluation(null);
+  };
+
+  const handleCopyStudentId = () => {
+    if (!authUser?.student_id) return;
+    navigator.clipboard?.writeText(authUser.student_id);
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 1800);
+  };
 
   // Fetch student profile from FastAPI backend
   const fetchProfile = useCallback(async (id = studentIdRef.current) => {
@@ -72,13 +156,15 @@ export default function App() {
 
   // Poll GET /api/v1/student/{id}/profile every 3 seconds
   useEffect(() => {
+    if (authLoading) return;
+    if (authStatus.oauth_required && !authUser) return;
     fetchProfile(studentId);
     const interval = setInterval(() => {
       fetchProfile(studentIdRef.current);
     }, POLL_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [studentId, fetchProfile]);
+  }, [studentId, fetchProfile, authLoading, authStatus.oauth_required, authUser]);
 
   // Update student ID handler
   const handleStudentIdChange = (newId) => {
@@ -121,13 +207,15 @@ export default function App() {
       .join("\n");
   };
 
-  // Send message / evaluate prompt handler
-  const handleSendMessage = async (userPrompt) => {
-    if (!userPrompt || isEvaluating) return;
+  // Send message (text and/or math photo) handler
+  const handleSendMessage = async (userPrompt, imageDataUrl = null) => {
+    const trimmedPrompt = (userPrompt || "").trim();
+    if ((!trimmedPrompt && !imageDataUrl) || isEvaluating) return;
 
     const userMsg = {
       role: "user",
-      content: userPrompt,
+      content: trimmedPrompt || (imageDataUrl ? "Uploaded a photo of my math work." : ""),
+      imageUrl: imageDataUrl || null,
       timestamp: new Date().toISOString(),
     };
     const updatedMessages = [...messages, userMsg];
@@ -138,7 +226,9 @@ export default function App() {
     const historySummary = buildHistorySummary(updatedMessages);
 
     try {
-      const evalResponse = await evaluatePrompt(studentId, userPrompt, historySummary);
+      const evalResponse = imageDataUrl
+        ? await evaluateImage(studentId, imageDataUrl, trimmedPrompt, historySummary)
+        : await evaluatePrompt(studentId, trimmedPrompt, historySummary);
       setLastEvaluation(evalResponse);
 
       if (evalResponse.updated_mastery_vector) {
@@ -156,9 +246,13 @@ export default function App() {
 
       fetchProfile(studentId);
 
+      const effectivePrompt = evalResponse.extracted_text
+        ? `${trimmedPrompt ? `${trimmedPrompt}\n` : ""}[From photo]: ${evalResponse.extracted_text}`
+        : trimmedPrompt;
+
       // Synthesize natural student-facing Socratic reply following pedagogical_instruction
       const replyData = await fetchTutorReply({
-        current_prompt: userPrompt,
+        current_prompt: effectivePrompt,
         pedagogical_instruction: evalResponse.pedagogical_instruction,
         chat_history_summary: historySummary,
         affect_state: evalResponse.affect_state,
@@ -181,6 +275,8 @@ export default function App() {
           rl_action_type: evalResponse.rl_action_type,
           bottleneck_concept_name: evalResponse.bottleneck_concept_name,
           pedagogical_instruction: evalResponse.pedagogical_instruction,
+          extracted_text: evalResponse.extracted_text || null,
+          vision_provider: evalResponse.vision_provider || null,
         },
       };
 
@@ -224,8 +320,65 @@ export default function App() {
               <span>Backend Offline</span>
             </div>
           )}
+          {authUser ? (
+            <div className="auth-user-pill">
+              {authUser.picture && (
+                <img
+                  src={authUser.picture}
+                  alt={authUser.name || "User"}
+                  className="auth-avatar"
+                  referrerPolicy="no-referrer"
+                />
+              )}
+              <div className="auth-user-meta">
+                <span className="auth-user-name">{authUser.name || authUser.email}</span>
+                <button
+                  type="button"
+                  className="auth-sync-id"
+                  onClick={handleCopyStudentId}
+                  title="Copy your Student ID to sync with ChatGPT MCP"
+                >
+                  {copiedId ? "Copied ID!" : `ID: ${authUser.student_id}`}
+                </button>
+              </div>
+              <button type="button" className="btn-auth-logout" onClick={handleLogout}>
+                Sign out
+              </button>
+            </div>
+          ) : (
+            authStatus.oauth_configured && (
+              <a href={getGoogleLoginUrl()} className="btn-google-signin">
+                Sign in with Google
+              </a>
+            )
+          )}
         </div>
       </header>
+
+      {/* Mandatory OAuth Gate (shown only when OAUTH_REQUIRED=true and not signed in) */}
+      {!authLoading && authStatus.oauth_required && !authUser ? (
+        <main className="oauth-gate-container">
+          <div className="card oauth-gate-card">
+            <h2>Sign in to ShikshaTrace</h2>
+            <p>
+              Sign in with your Google account to track your personal 15-concept CBSE Class 10
+              mastery, XP progression, and sync seamlessly with ChatGPT.
+            </p>
+            {authStatus.oauth_configured ? (
+              <a href={getGoogleLoginUrl()} className="btn-google-signin btn-google-large">
+                Continue with Google
+              </a>
+            ) : (
+              <p className="oauth-warning">
+                Google OAuth credentials are not configured on the backend yet. Set{" "}
+                <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
+                <code>.env</code>.
+              </p>
+            )}
+          </div>
+        </main>
+      ) : (
+      <>
 
       {/* Smooth Animated Tab Navigation Bar */}
       <nav className="tabs-nav" aria-label="Dashboard Sections" role="tablist">
@@ -267,30 +420,18 @@ export default function App() {
 
       {/* Tab Content Area with Smooth Keyed Entrance Animation */}
       <main key={activeTab} className="tab-panel-animate" role="tabpanel">
-        {activeTab === "tutor" && (
-          <div className="split-screen-layout">
-            {/* Left Column: Socratic Chat Panel */}
-            <section className="column-left" aria-label="Socratic Chat Interface">
-              <ChatPanel
-                messages={messages}
-                onSendMessage={handleSendMessage}
-                isLoading={isEvaluating}
-                lastEvaluation={lastEvaluation}
-              />
-            </section>
-
-            {/* Right Column: KPI Cards & Turn History */}
-            <section className="column-right" aria-label="Live Telemetry & Turn History">
-              <KPICards
-                studentId={studentId}
-                onStudentIdChange={handleStudentIdChange}
-                onReset={handleReset}
-                profile={profile}
-                isResetting={isResetting}
-              />
-              <HistoryTable history={profile?.history || []} />
-            </section>
-          </div>
+        {activeTab === "telemetry" && (
+          <section className="telemetry-main-layout" aria-label="Live Telemetry & Turn Diagnostics">
+            <KPICards
+              studentId={studentId}
+              onStudentIdChange={handleStudentIdChange}
+              onReset={handleReset}
+              profile={profile}
+              isResetting={isResetting}
+              isAuthenticated={Boolean(authUser)}
+            />
+            <HistoryTable history={profile?.history || []} />
+          </section>
         )}
 
         {activeTab === "mastery" && (
@@ -304,7 +445,20 @@ export default function App() {
             <PrereqGraph profile={profile} />
           </section>
         )}
+
+        {activeTab === "tutor" && (
+          <section className="chat-tab-layout" aria-label="Standalone Socratic Chat Interface">
+            <ChatPanel
+              messages={messages}
+              onSendMessage={handleSendMessage}
+              isLoading={isEvaluating}
+              lastEvaluation={lastEvaluation}
+            />
+          </section>
+        )}
       </main>
+      </>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ export default function KPICards({
   onReset,
   profile,
   isResetting = false,
+  isAuthenticated = false,
 }) {
   const totalXp = profile?.total_xp ?? 0;
   const currentLevel = profile?.current_level;
@@ -33,7 +34,9 @@ export default function KPICards({
             onChange={(e) => onStudentIdChange(e.target.value.replace(/[^A-Za-z0-9_-]/g, ""))}
             placeholder="e.g. stu_101"
             maxLength={64}
-            className="student-input"
+            readOnly={isAuthenticated}
+            className={`student-input ${isAuthenticated ? "student-input-locked" : ""}`}
+            title={isAuthenticated ? "Locked to your signed-in Google account" : "Student ID"}
             aria-label="Student ID"
           />
           <span className="streak-badge" title="Consecutive verified wrong turns">

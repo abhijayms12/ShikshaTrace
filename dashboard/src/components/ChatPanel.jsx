@@ -71,20 +71,47 @@ export default function ChatPanel({
   lastEvaluation = null,
 }) {
   const [input, setInput] = useState("");
+  const [selectedImage, setSelectedImage] = useState(null); // { dataUrl, name }
+  const [photoError, setPhotoError] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   // Auto-scroll to bottom on message update
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setPhotoError(null);
+
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setPhotoError("Please upload a PNG, JPEG, or WebP photo.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError("Photo must be under 5 MB.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setSelectedImage({ dataUrl: reader.result, name: file.name });
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || isLoading) return;
-    onSendMessage(trimmed);
+    if ((!trimmed && !selectedImage) || isLoading) return;
+    onSendMessage(trimmed, selectedImage?.dataUrl || null);
     setInput("");
+    setSelectedImage(null);
+    setPhotoError(null);
   };
 
   const handleUseUpgrade = (upgradePrompt) => {
@@ -145,6 +172,13 @@ export default function ChatPanel({
               </div>
               <div className="message-body">
                 <div className="message-bubble">
+                  {msg.imageUrl && (
+                    <img
+                      src={msg.imageUrl}
+                      alt="Uploaded math work"
+                      className="chat-uploaded-photo"
+                    />
+                  )}
                   {renderMathAndText(msg.content)}
                 </div>
 
@@ -172,6 +206,16 @@ export default function ChatPanel({
                       </span>
                     )}
                   </div>
+                )}
+
+                {!isUser && msg.metadata?.extracted_text && (
+                  <details className="directive-details">
+                    <summary>
+                      View Transcribed Math from Photo
+                      {msg.metadata.vision_provider ? ` (${msg.metadata.vision_provider})` : ""}
+                    </summary>
+                    <p>{renderMathAndText(msg.metadata.extracted_text)}</p>
+                  </details>
                 )}
 
                 {!isUser && msg.metadata?.pedagogical_instruction && (
@@ -217,7 +261,45 @@ export default function ChatPanel({
 
       {/* Input area */}
       <form className="chat-input-form" onSubmit={handleSubmit}>
+        {photoError && <div className="photo-error-note">{photoError}</div>}
+        {selectedImage && (
+          <div className="photo-preview-bar">
+            <img
+              src={selectedImage.dataUrl}
+              alt="Selected math preview"
+              className="photo-preview-thumb"
+            />
+            <span className="photo-preview-name">{selectedImage.name}</span>
+            <button
+              type="button"
+              className="btn-remove-photo"
+              onClick={() => setSelectedImage(null)}
+              aria-label="Remove photo"
+            >
+              &times;
+            </button>
+          </div>
+        )}
         <div className="input-group">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            capture="environment"
+            onChange={handleFileChange}
+            style={{ display: "none" }}
+            aria-label="Upload math photo"
+          />
+          <button
+            type="button"
+            className="btn-photo-upload"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isLoading}
+            title="Upload a photo of your handwritten math step or geometry diagram"
+            aria-label="Upload math photo"
+          >
+            📷
+          </button>
           <textarea
             ref={inputRef}
             rows={3}
@@ -229,13 +311,17 @@ export default function ChatPanel({
                 handleSubmit(e);
               }
             }}
-            placeholder="Type your math step or question... (e.g. For $x^2 - 5x + 6 = 0$, I split $-5x$ into...)"
+            placeholder={
+              selectedImage
+                ? "Add an optional question about your photo, or press Send ↵..."
+                : "Type your math step or upload a photo 📷... (e.g. For $x^2 - 5x + 6 = 0$, I split $-5x$ into...)"
+            }
             className="chat-textarea"
             disabled={isLoading}
           />
           <button
             type="submit"
-            disabled={isLoading || !input.trim()}
+            disabled={isLoading || (!input.trim() && !selectedImage)}
             className="btn-send"
             aria-label="Send Message"
           >
@@ -243,7 +329,7 @@ export default function ChatPanel({
           </button>
         </div>
         <div className="input-hint">
-          <span>Enter to send &bull; Shift + Enter for new line</span>
+          <span>Enter to send &bull; Shift + Enter for new line &bull; 📷 PNG/JPG/WebP up to 5 MB</span>
         </div>
       </form>
 

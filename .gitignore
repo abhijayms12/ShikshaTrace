@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 .env
+backend/.mcp_oauth_clients.json
 node_modules/
 dashboard/dist/
 *.log

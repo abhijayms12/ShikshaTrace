@@ -115,10 +115,10 @@ export default function PrereqGraph({ profile }) {
                   <rect
                     width={NODE_W}
                     height={NODE_H}
-                    rx="10"
-                    fill={blocking ? "#EAD6AC" : "#EFE5D1"}
-                    stroke={blocking ? "#C27803" : color}
-                    strokeWidth={blocking ? 3 : 1.75}
+                    rx="12"
+                    fill={blocking ? "#FEF3C7" : "#EEF2F6"}
+                    stroke={blocking ? "#D97706" : color}
+                    strokeWidth={blocking ? 2.6 : 1.75}
                     filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
                   />
                   <text x="12" y="21" className="node-name">

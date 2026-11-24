@@ -1,7 +1,10 @@
 import re
-from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 
+from backend.app.auth import get_optional_user
+from backend.app.config import get_settings
+from backend.app.vision import extract_math_from_image
 from shared.schemas import PromptEvaluationRequest, PromptEvaluationResponse
 
 router = APIRouter(prefix="/api/v1", tags=["evaluate"])
@@ -21,6 +24,18 @@ class TutorReplyResponse(BaseModel):
     reply: str
 
 
+class EvaluateImageRequest(BaseModel):
+    student_id: str = Field(..., min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_\-]+$")
+    image_data_url: str = Field(..., min_length=32)
+    caption: str = Field(default="", max_length=1000)
+    chat_history_summary: str = Field(default="", max_length=2000)
+
+
+class EvaluateImageResponse(PromptEvaluationResponse):
+    extracted_text: str
+    vision_provider: str = ""
+
+
 def _fallback_student_reply(instruction: str) -> str:
     """Convert internal directive string into warm student-facing text if LLM is unavailable."""
     question_match = re.search(r"(?:Useful guiding question:|Ask:)\s*(.+?)(?:The student's step|Rules:|$)", instruction)
@@ -34,14 +49,74 @@ def _fallback_student_reply(instruction: str) -> str:
     return f"Let's work through this step by step together! {question}"
 
 
+def _sync_oauth_identity(request: Request, user: dict | None) -> None:
+    """Persist verified Google OAuth email/name/avatar into students table (cached once per process)."""
+    if not user or not user.get("student_id"):
+        return
+    store = getattr(request.app.state.pipeline, "store", None)
+    if store is not None and hasattr(store, "upsert_student_identity"):
+        store.upsert_student_identity(
+            student_id=user["student_id"],
+            email=user.get("email", ""),
+            display_name=user.get("name", ""),
+            avatar_url=user.get("picture", ""),
+            auth_provider="google",
+        )
+
+
 @router.post("/evaluate-prompt", response_model=PromptEvaluationResponse, operation_id="evaluate_student_prompt")
-def evaluate_prompt(body: PromptEvaluationRequest, request: Request) -> PromptEvaluationResponse:
+def evaluate_prompt(
+    body: PromptEvaluationRequest,
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+) -> PromptEvaluationResponse:
     """Evaluate a student's message, score diagnostic metrics, update knowledge state, and return pedagogical instruction."""
+    if user is not None:
+        # Enforce authenticated student identity & sync OAuth profile metadata
+        _sync_oauth_identity(request, user)
+        body = body.model_copy(update={"student_id": user["student_id"]})
     return request.app.state.pipeline.evaluate(body)
 
 
+@router.post("/evaluate-image", response_model=EvaluateImageResponse, operation_id="evaluate_student_image")
+def evaluate_image(
+    body: EvaluateImageRequest,
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+) -> EvaluateImageResponse:
+    """Transcribe a photo of handwritten math steps via Vision LLM and run the full Socratic pipeline."""
+    _sync_oauth_identity(request, user)
+    student_id = user["student_id"] if user is not None else body.student_id
+    vision_out = extract_math_from_image(
+        image_data_url=body.image_data_url,
+        caption=body.caption,
+        settings=get_settings(),
+    )
+    extracted = vision_out["extracted_text"]
+    combined_prompt = (
+        f"{body.caption.strip()}\n[From uploaded photo]: {extracted}".strip()
+        if body.caption.strip()
+        else f"[From uploaded photo]: {extracted}"
+    )
+    eval_req = PromptEvaluationRequest(
+        student_id=student_id,
+        current_prompt=combined_prompt[:2000],
+        chat_history_summary=body.chat_history_summary,
+    )
+    eval_resp = request.app.state.pipeline.evaluate(eval_req)
+    return EvaluateImageResponse(
+        **eval_resp.model_dump(),
+        extracted_text=extracted,
+        vision_provider=vision_out.get("provider", ""),
+    )
+
+
 @router.post("/tutor-reply", response_model=TutorReplyResponse)
-def tutor_reply(body: TutorReplyRequest, request: Request) -> TutorReplyResponse:
+def tutor_reply(
+    body: TutorReplyRequest,
+    request: Request,
+    user: dict | None = Depends(get_optional_user),
+) -> TutorReplyResponse:
     """Synthesize a warm, student-facing Socratic message following pedagogical_instruction."""
     pipeline = request.app.state.pipeline
     evaluator = getattr(pipeline, "evaluator", None)
