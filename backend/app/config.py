@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # Vision / Photo OCR settings (Groq Vision or free-tier Gemini Vision)
     VISION_MODEL: str = ""
     GEMINI_API_KEY: str = ""
-    GEMINI_VISION_MODEL: str = "gemini-2.5-flash"
+    GEMINI_VISION_MODEL: str = "gemini-3.5-flash"
 
     # Provide lowercase properties for seamless backward compatibility
     @property
@@ -108,7 +108,7 @@ class Settings(BaseSettings):
 
     @property
     def gemini_vision_model(self) -> str:
-        return self.GEMINI_VISION_MODEL.strip() or "gemini-2.5-flash"
+        return self.GEMINI_VISION_MODEL.strip() or "gemini-3.5-flash"
 
 
 def get_settings() -> Settings:

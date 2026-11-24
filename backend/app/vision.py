@@ -127,8 +127,18 @@ def _try_gemini_vision(mime_type: str, b64_data: str, caption: str, settings: Se
     if not api_key:
         return None
 
-    model_id = settings.gemini_vision_model or "gemini-2.5-flash"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={api_key}"
+    candidates = []
+    for m in (
+        settings.gemini_vision_model,
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+        "gemini-flash-latest",
+        "gemini-2.5-flash-lite",
+    ):
+        if m and m not in candidates:
+            candidates.append(m)
+
     prompt = VISION_MATH_PROMPT
     if caption:
         prompt += f"\nStudent note attached to photo: {caption}"
@@ -144,19 +154,30 @@ def _try_gemini_vision(mime_type: str, b64_data: str, caption: str, settings: Se
         ],
         "generationConfig": {"temperature": 0.0, "maxOutputTokens": 400},
     }
-    with httpx.Client(timeout=25.0) as client:
-        resp = client.post(url, json=payload)
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-        candidates = data.get("candidates") or []
-        if not candidates:
-            return None
-        parts = candidates[0].get("content", {}).get("parts", [])
-        text = "".join(p.get("text", "") for p in parts).strip()
-        if not text:
-            return None
-        return {"extracted_text": text, "provider": "gemini", "model": model_id}
+    last_error = ""
+    with httpx.Client(timeout=45.0) as client:
+        for model_id in candidates:
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={api_key}"
+                resp = client.post(url, json=payload)
+                if resp.status_code != 200:
+                    last_error = f"{model_id} -> HTTP {resp.status_code}"
+                    continue
+                data = resp.json()
+                cands = data.get("candidates") or []
+                if not cands:
+                    last_error = f"{model_id} -> empty candidates"
+                    continue
+                parts = cands[0].get("content", {}).get("parts", [])
+                text = "".join(p.get("text", "") for p in parts).strip()
+                if text:
+                    return {"extracted_text": text, "provider": "gemini", "model": model_id}
+            except Exception as exc:
+                last_error = f"{model_id} -> {type(exc).__name__}"
+                continue
+    if last_error:
+        raise RuntimeError(f"Gemini Vision failed ({last_error})")
+    return None
 
 
 def _try_openai_vision(mime_type: str, b64_data: str, caption: str) -> dict[str, Any] | None:
