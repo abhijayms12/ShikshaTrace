@@ -61,7 +61,7 @@ export default function MasteryHUD({ profile }) {
       {/* Prominent Bottleneck Alert Badge */}
       {bottleneckId !== null && bottleneckId !== undefined && bottleneckConcept && (
         <div className="bottleneck-alert-banner">
-          <div className="bottleneck-alert-icon">⚠️</div>
+          <div className="bottleneck-alert-icon">c*</div>
           <div className="bottleneck-alert-text">
             <strong>Active Prerequisite Bottleneck (c*): Concept {bottleneckId} — {bottleneckConcept.name}</strong>
             <p className="bottleneck-subtext">
@@ -85,15 +85,15 @@ export default function MasteryHUD({ profile }) {
             <XAxis
               type="number"
               domain={[0, 1]}
-              stroke="#94A3B8"
+              stroke="#c4c4c4"
               tickFormatter={(v) => `${(v * 100).toFixed(0)}%`}
-              tick={{ fontSize: 11, fill: "#475569", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}
+              tick={{ fontSize: 11, fill: "#555555" }}
             />
             <YAxis
               type="category"
               dataKey="displayName"
               width={210}
-              stroke="#94A3B8"
+              stroke="#c4c4c4"
               tick={({ x, y, payload }) => {
                 const item = data.find((d) => d.displayName === payload.value);
                 const isBtn = item?.isBottleneck;
@@ -103,10 +103,10 @@ export default function MasteryHUD({ profile }) {
                     y={y}
                     dy={4}
                     textAnchor="end"
-                    fill={isBtn ? "#92400e" : "#1F3D2B"}
+                    fill="#0b0b0b"
                     fontWeight={isBtn ? "700" : "400"}
                     fontSize={11}
-                    fontFamily="Merriweather, Georgia, serif"
+                    
                   >
                     {payload.value}
                   </text>
@@ -114,15 +114,15 @@ export default function MasteryHUD({ profile }) {
               }}
             />
             <Tooltip
-              cursor={{ fill: "rgba(31, 61, 43, 0.06)" }}
+              cursor={{ fill: "rgba(0, 0, 0, 0.05)" }}
               contentStyle={{
-                background: "#EFE5D1",
-                border: "1px solid #C4B598",
+                background: "#ffffff",
+                border: "1px solid #e2e2e2",
                 borderRadius: "10px",
-                color: "#1F3D2B",
+                color: "#0b0b0b",
                 fontSize: "12px",
-                fontFamily: "Merriweather, Georgia, serif",
-                boxShadow: "0 10px 25px rgba(31, 61, 43, 0.16)",
+                
+                boxShadow: "0 10px 25px rgba(0, 0, 0, 0.14)",
               }}
               formatter={(value, name, props) => [
                 `${(value * 100).toFixed(1)}% (${value.toFixed(3)})`,
@@ -135,22 +135,22 @@ export default function MasteryHUD({ profile }) {
             />
             <ReferenceLine
               x={0.85}
-              stroke="#1F6E43"
+              stroke="#0b0b0b"
               strokeDasharray="4 4"
               label={{
                 value: "85% Target",
                 position: "insideTopRight",
-                fill: "#1F6E43",
+                fill: "#0b0b0b",
                 fontSize: 10,
-                fontFamily: "Merriweather, Georgia, serif",
+                
               }}
             />
-            <Bar dataKey="mastery" radius={[0, 6, 6, 0]} isAnimationActive={true} animationDuration={700}>
+            <Bar dataKey="mastery" radius={[0, 12, 12, 0]} isAnimationActive={true} animationDuration={700}>
               {data.map((d) => (
                 <Cell
                   key={d.id}
                   fill={masteryColor(d.mastery)}
-                  stroke={d.isBottleneck ? "#1F3D2B" : "none"}
+                  stroke={d.isBottleneck ? "#0b0b0b" : "none"}
                   strokeWidth={d.isBottleneck ? 2.5 : 0}
                 />
               ))}

@@ -14,21 +14,28 @@ import {
   logoutUser,
   ApiError,
 } from "./api/client.js";
-import KPICards from "./components/KPICards.jsx";
-import MasteryHUD from "./components/MasteryHUD.jsx";
+import Overview from "./components/Overview.jsx";
+import Icon from "./components/Icons.jsx";
+import MasteryHUD from "./components/MasteryHud.jsx";
 import PrereqGraph from "./components/PrereqGraph.jsx";
 import HistoryTable from "./components/HistoryTable.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
+import { CONCEPTS, masteryColor } from "./components/concepts.js";
+import mockProfile from "./mockProfile.js";
 
 const DEFAULT_STUDENT_ID = "stu_101";
 const POLL_INTERVAL_MS = 3000;
 
 const TABS = [
-  { id: "telemetry", label: "Live Telemetry", icon: "📊" },
-  { id: "mastery", label: "Mastery HUD", icon: "🎯" },
-  { id: "graph", label: "Prereq Graph", icon: "🕸️" },
-  { id: "tutor", label: "Standalone Chat", icon: "💬" },
+  { id: "overview", label: "Home", title: "Overview", icon: "home" },
+  { id: "mastery", label: "Mastery", title: "Mastery", icon: "chart" },
+  { id: "graph", label: "Prerequisites", title: "Prerequisites", icon: "graph" },
+  { id: "tutor", label: "Tutor", title: "Tutor", icon: "chat" },
+  { id: "history", label: "History", title: "History", icon: "history" },
 ];
+
+// Open the dashboard with ?demo to see it filled with the sample profile (no backend needed).
+const DEMO = new URLSearchParams(window.location.search).has("demo");
 
 // Cold start initial profile matching shared/schemas.py
 const COLD_START_PROFILE = {
@@ -52,11 +59,11 @@ const INITIAL_MESSAGES = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("telemetry");
+  const [activeTab, setActiveTab] = useState(() => window.location.hash.slice(1).match(/^(mastery|graph|tutor|history)$/)?.[0] || "overview");
   const [studentId, setStudentId] = useState(
     () => localStorage.getItem("shiksha_student_id") || DEFAULT_STUDENT_ID
   );
-  const [profile, setProfile] = useState(COLD_START_PROFILE);
+  const [profile, setProfile] = useState(DEMO ? mockProfile : COLD_START_PROFILE);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [lastEvaluation, setLastEvaluation] = useState(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -67,6 +74,22 @@ export default function App() {
   const [authUser, setAuthUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [copiedId, setCopiedId] = useState(false);
+  const [query, setQuery] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
+
+  // Close the settings popup on an outside click or Escape
+  useEffect(() => {
+    if (!showSettings) return;
+    const close = (e) => {
+      if (e.type === "keydown" ? e.key === "Escape" : !e.target.closest(".profile")) setShowSettings(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [showSettings]);
 
   // Keep a ref to the latest studentId to prevent stale polling closures
   const studentIdRef = useRef(studentId);
@@ -156,7 +179,7 @@ export default function App() {
 
   // Poll GET /api/v1/student/{id}/profile every 3 seconds
   useEffect(() => {
-    if (authLoading) return;
+    if (DEMO || authLoading) return;
     if (authStatus.oauth_required && !authUser) return;
     fetchProfile(studentId);
     const interval = setInterval(() => {
@@ -300,165 +323,155 @@ export default function App() {
     }
   };
 
-  return (
-    <div className="shiksha-app">
-      {/* Centered Forest-Canopy Hero Header (no ST logo, no Active Student badge) */}
-      <header className="app-topbar">
-        <div className="topbar-left-spacer" />
+  const gated = !authLoading && authStatus.oauth_required && !authUser;
+  const current = TABS.find((t) => t.id === activeTab) || TABS[0];
+  const name = authUser?.name || authUser?.email || studentId;
+  const matches = query.trim()
+    ? CONCEPTS.filter((c) => `${c.name} ${c.description}`.toLowerCase().replaceAll("_", " ").includes(query.trim().toLowerCase())).slice(0, 5)
+    : [];
 
-        <div className="branding-center">
-          <h1 className="brand-title">ShikshaTrace</h1>
-          <p className="brand-subtitle">
-            Socratic CBSE Class 10 Math Reasoning &amp; Knowledge Tracing Platform
+  if (gated) {
+    return (
+      <main className="oauth-gate-container">
+        <div className="card oauth-gate-card">
+          <h2>Sign in to ShikshaTrace</h2>
+          <p>
+            Sign in with your Google account to track your personal 15-concept CBSE Class 10
+            mastery, XP progression, and sync seamlessly with ChatGPT.
           </p>
-        </div>
-
-        <div className="topbar-status">
-          {!isBackendOnline && (
-            <div className="status-pill status-offline" role="status">
-              <span className="dot" />
-              <span>Backend Offline</span>
-            </div>
-          )}
-          {authUser ? (
-            <div className="auth-user-pill">
-              {authUser.picture && (
-                <img
-                  src={authUser.picture}
-                  alt={authUser.name || "User"}
-                  className="auth-avatar"
-                  referrerPolicy="no-referrer"
-                />
-              )}
-              <div className="auth-user-meta">
-                <span className="auth-user-name">{authUser.name || authUser.email}</span>
-                <button
-                  type="button"
-                  className="auth-sync-id"
-                  onClick={handleCopyStudentId}
-                  title="Copy your Student ID to sync with ChatGPT MCP"
-                >
-                  {copiedId ? "Copied ID!" : `ID: ${authUser.student_id}`}
-                </button>
-              </div>
-              <button type="button" className="btn-auth-logout" onClick={handleLogout}>
-                Sign out
-              </button>
-            </div>
+          {authStatus.oauth_configured ? (
+            <a href={getGoogleLoginUrl()} className="btn-google-signin btn-google-large">
+              Continue with Google
+            </a>
           ) : (
-            authStatus.oauth_configured && (
-              <a href={getGoogleLoginUrl()} className="btn-google-signin">
-                Sign in with Google
-              </a>
-            )
+            <p className="oauth-warning">
+              Google OAuth credentials are not configured on the backend yet. Set{" "}
+              <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
+              <code>.env</code>.
+            </p>
           )}
         </div>
-      </header>
+      </main>
+    );
+  }
 
-      {/* Mandatory OAuth Gate (shown only when OAUTH_REQUIRED=true and not signed in) */}
-      {!authLoading && authStatus.oauth_required && !authUser ? (
-        <main className="oauth-gate-container">
-          <div className="card oauth-gate-card">
-            <h2>Sign in to ShikshaTrace</h2>
-            <p>
-              Sign in with your Google account to track your personal 15-concept CBSE Class 10
-              mastery, XP progression, and sync seamlessly with ChatGPT.
-            </p>
-            {authStatus.oauth_configured ? (
-              <a href={getGoogleLoginUrl()} className="btn-google-signin btn-google-large">
-                Continue with Google
-              </a>
-            ) : (
-              <p className="oauth-warning">
-                Google OAuth credentials are not configured on the backend yet. Set{" "}
-                <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in{" "}
-                <code>.env</code>.
-              </p>
-            )}
-          </div>
-        </main>
-      ) : (
-      <>
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="logo"><span className="logo-mark" aria-hidden="true" />ShikshaTrace</div>
 
-      {/* Smooth Animated Tab Navigation Bar */}
-      <nav className="tabs-nav" aria-label="Dashboard Sections" role="tablist">
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
+        <nav aria-label="Dashboard sections" role="tablist">
+          {TABS.map((tab) => (
             <button
               key={tab.id}
               type="button"
               role="tab"
-              aria-selected={isActive}
-              className={`tab-btn ${isActive ? "tab-active" : ""}`}
+              aria-selected={activeTab === tab.id}
+              className={`nav-item ${activeTab === tab.id ? "active" : ""}`}
               onClick={() => setActiveTab(tab.id)}
+              title={tab.label}
             >
-              <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
+              <Icon name={tab.icon} />
               <span>{tab.label}</span>
             </button>
-          );
-        })}
-      </nav>
+          ))}
+        </nav>
 
-      {/* Global Connection / System Error Banner */}
-      {errorMessage && (
-        <aside className="global-error-banner" role="alert">
-          <div className="error-content">
-            <span className="error-icon">⚠️</span>
-            <span>{errorMessage}</span>
-          </div>
-          <button
-            type="button"
-            className="btn-dismiss"
-            onClick={() => setErrorMessage(null)}
-            aria-label="Dismiss alert"
-          >
-            &times;
+        <div className="profile">
+          {authUser?.picture ? (
+            <img src={authUser.picture} alt="" className="avatar" referrerPolicy="no-referrer" />
+          ) : (
+            <span className="avatar">{name.slice(0, 2).toUpperCase()}</span>
+          )}
+          <span className="profile-name">{name}</span>
+          <button type="button" className="icon-btn" onClick={() => setShowSettings((v) => !v)} aria-expanded={showSettings} aria-label="Session settings">
+            <Icon name="gear" size={18} />
           </button>
-        </aside>
-      )}
 
-      {/* Tab Content Area with Smooth Keyed Entrance Animation */}
-      <main key={activeTab} className="tab-panel-animate" role="tabpanel">
-        {activeTab === "telemetry" && (
-          <section className="telemetry-main-layout" aria-label="Live Telemetry & Turn Diagnostics">
-            <KPICards
-              studentId={studentId}
-              onStudentIdChange={handleStudentIdChange}
-              onReset={handleReset}
-              profile={profile}
-              isResetting={isResetting}
-              isAuthenticated={Boolean(authUser)}
-            />
-            <HistoryTable history={profile?.history || []} />
-          </section>
+          {showSettings && (
+            <div className="settings-pop">
+              <label htmlFor="student-id-input">Student ID</label>
+              <input
+                id="student-id-input"
+                type="text"
+                value={studentId}
+                maxLength={64}
+                readOnly={Boolean(authUser)}
+                onChange={(e) => handleStudentIdChange(e.target.value.replace(/[^A-Za-z0-9_-]/g, ""))}
+              />
+              {authUser && (
+                <button type="button" className="pill-btn" onClick={handleCopyStudentId}>
+                  {copiedId ? "Copied" : "Copy ID for ChatGPT"}
+                </button>
+              )}
+              <button type="button" id="reset-session-btn" className="pill-btn" onClick={handleReset} disabled={isResetting}>
+                {isResetting ? "Resetting..." : "Reset session"}
+              </button>
+              {authUser ? (
+                <button type="button" className="pill-btn dark" onClick={handleLogout}>Sign out</button>
+              ) : (
+                authStatus.oauth_configured && <a className="pill-btn dark" href={getGoogleLoginUrl()}>Sign in with Google</a>
+              )}
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <div className="content">
+        <header className="topbar">
+          <h1>{current.title}</h1>
+
+          <button type="button" className="action-pill" onClick={() => setActiveTab("tutor")}>
+            <span className="circle"><Icon name="chat" /></span>
+            Ask tutor
+          </button>
+
+          <div className="info-pill">
+            <span><Icon name="bolt" size={18} /><b>{profile?.total_xp ?? 0}</b><small>XP</small></span>
+            <span className={isBackendOnline ? "live" : "live off"}>
+              <i /><small>{DEMO ? "sample data" : isBackendOnline ? "live" : "backend offline"}</small>
+            </span>
+          </div>
+
+          <div className="search-pill">
+            <span className="circle"><Icon name="search" /></span>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a concept..." aria-label="Search concepts" />
+            {matches.length > 0 && (
+              <ul className="search-results">
+                {matches.map((c) => (
+                  <li key={c.id}>
+                    <button type="button" onClick={() => { setActiveTab("mastery"); setQuery(""); }}>
+                      <span>{c.name.replaceAll("_", " ")}</span>
+                      <b style={{ color: masteryColor(profile?.mastery_vector?.[c.id] ?? 0.5) }}>
+                        {Math.round((profile?.mastery_vector?.[c.id] ?? 0.5) * 100)}%
+                      </b>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </header>
+
+        {errorMessage && (
+          <aside className="global-error-banner" role="alert">
+            <span>{errorMessage}</span>
+            <button type="button" className="btn-dismiss" onClick={() => setErrorMessage(null)} aria-label="Dismiss alert">
+              &times;
+            </button>
+          </aside>
         )}
 
-        {activeTab === "mastery" && (
-          <section className="full-tab-layout" aria-label="15-Concept Mastery HUD">
-            <MasteryHUD profile={profile} />
-          </section>
-        )}
-
-        {activeTab === "graph" && (
-          <section className="full-tab-layout" aria-label="Prerequisite Knowledge Graph">
-            <PrereqGraph profile={profile} />
-          </section>
-        )}
-
-        {activeTab === "tutor" && (
-          <section className="chat-tab-layout" aria-label="Standalone Socratic Chat Interface">
-            <ChatPanel
-              messages={messages}
-              onSendMessage={handleSendMessage}
-              isLoading={isEvaluating}
-              lastEvaluation={lastEvaluation}
-            />
-          </section>
-        )}
-      </main>
-      </>
-      )}
+        <main key={activeTab} className="tab-panel-animate" role="tabpanel">
+          {activeTab === "overview" && <Overview profile={profile} onSeeHistory={() => setActiveTab("history")} />}
+          {activeTab === "mastery" && <MasteryHUD profile={profile} />}
+          {activeTab === "graph" && <PrereqGraph profile={profile} />}
+          {activeTab === "history" && <HistoryTable history={profile?.history || []} />}
+          {activeTab === "tutor" && (
+            <ChatPanel messages={messages} onSendMessage={handleSendMessage} isLoading={isEvaluating} lastEvaluation={lastEvaluation} />
+          )}
+        </main>
+      </div>
     </div>
   );
 }
