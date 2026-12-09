@@ -1,7 +1,7 @@
-"""Deterministic mock scheduler (Day-1 stand-in for Member 2's PPO agent).
+"""Deterministic fallback scheduler used when real PathForge is disabled.
 
-TODO(member-2): replace with inference.PathForgeScheduler (same interface).
-The leakage guardrail (LIS > 0.85 and frustrated) is applied in backend/app/pipeline.py.
+The leakage guardrail (LIS > 0.85 and frustrated) is applied in the backend
+pipeline; this mock remains useful for local demos before PPO weights exist.
 """
 from shared.constants import AffectState, RLAction
 
