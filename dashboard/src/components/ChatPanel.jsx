@@ -74,9 +74,16 @@ export default function ChatPanel({
   const [input, setInput] = useState("");
   const [selectedImage, setSelectedImage] = useState(null); // { dataUrl, name }
   const [photoError, setPhotoError] = useState(null);
+  const [dismissedGuardrail, setDismissedGuardrail] = useState(false);
+  const [dismissedUpgrade, setDismissedUpgrade] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    setDismissedGuardrail(false);
+    setDismissedUpgrade(false);
+  }, [lastEvaluation]);
 
   // Auto-scroll to bottom on message update
   useEffect(() => {
@@ -131,31 +138,24 @@ export default function ChatPanel({
 
   return (
     <div className="card chat-panel" id="chat-section">
-      <div className="chat-header">
-        <div className="chat-header-title">
-          <span className="chat-status-dot online" />
-          <div>
-            <h2>Socratic Maths Tutor</h2>
-            <p className="chat-subtitle">CBSE Class 10 Guided Inquirer</p>
-          </div>
-        </div>
-        <div className="chat-header-badges">
-          <span className="badge badge-subtle">FastAPI &bull; GlassKT &bull; PathForge</span>
-        </div>
-      </div>
-
-      {/* Socratic Guardrail Banner */}
-      {isGuardrailTriggered && (
+      {/* Socratic Guardrail Banner (dismissible) */}
+      {isGuardrailTriggered && !dismissedGuardrail && (
         <div className="guardrail-banner alert-warning" role="alert">
           <div className="guardrail-icon">!</div>
           <div className="guardrail-content">
-            <strong>Socratic Guardrail Triggered</strong>
-            <p>
-              High solution leakage detected (LIS:{" "}
-              <code>{(lastEvaluation.lis_score * 100).toFixed(0)}%</code> &gt; 85%).
-              Direct answer was blocked and replaced with a pedagogical scaffold to safeguard active reasoning.
-            </p>
+            <strong>Socratic Guardrail Triggered</strong>{" "}
+            <span>
+              (LIS <code>{(lastEvaluation.lis_score * 100).toFixed(0)}%</code>) — direct answer blocked and replaced with a scaffold.
+            </span>
           </div>
+          <button
+            type="button"
+            className="btn-dismiss-banner"
+            onClick={() => setDismissedGuardrail(true)}
+            aria-label="Dismiss guardrail alert"
+          >
+            &times;
+          </button>
         </div>
       )}
 
@@ -245,8 +245,8 @@ export default function ChatPanel({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Suggested Upgrade Prompt Chip */}
-      {suggestedUpgrade && (
+      {/* Suggested Upgrade Prompt Chip (dismissible) */}
+      {suggestedUpgrade && !dismissedUpgrade && (
         <div className="upgrade-chip-container">
           <button
             type="button"
@@ -257,12 +257,25 @@ export default function ChatPanel({
             <span className="chip-badge">+50 XP Prompt Upgrade</span>
             <span className="chip-text">&ldquo;{suggestedUpgrade}&rdquo;</span>
           </button>
+          <button
+            type="button"
+            className="btn-dismiss-chip"
+            onClick={() => setDismissedUpgrade(true)}
+            aria-label="Dismiss upgrade suggestion"
+          >
+            &times;
+          </button>
         </div>
       )}
 
       {/* Input area */}
       <form className="chat-input-form" onSubmit={handleSubmit}>
-        {photoError && <div className="photo-error-note">{photoError}</div>}
+        {photoError && (
+          <div className="photo-error-note">
+            <span>{photoError}</span>
+            <button type="button" className="btn-dismiss-banner" onClick={() => setPhotoError(null)} aria-label="Dismiss error">&times;</button>
+          </div>
+        )}
         {selectedImage && (
           <div className="photo-preview-bar">
             <img
@@ -303,7 +316,7 @@ export default function ChatPanel({
           </button>
           <textarea
             ref={inputRef}
-            rows={3}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -329,36 +342,7 @@ export default function ChatPanel({
             {isLoading ? "..." : "Send ↵"}
           </button>
         </div>
-        <div className="input-hint">
-          <span>Enter to send &bull; Shift + Enter for new line &bull; PNG/JPG/WebP up to 5 MB</span>
-        </div>
       </form>
-
-      {/* Quick sample test prompts */}
-      <div className="sample-prompts">
-        <span className="sample-label">Try asking:</span>
-        <button
-          type="button"
-          className="btn-sample"
-          onClick={() => setInput("For the AP 3, 7, 11, 15, ..., how do I find the 10th term using the nth term formula?")}
-        >
-          Arithmetic Progression
-        </button>
-        <button
-          type="button"
-          className="btn-sample"
-          onClick={() => setInput("For the quadratic equation 2x^2 - 4x + 3 = 0, what is the discriminant and what does it tell us about the roots?")}
-        >
-          Quadratic Roots
-        </button>
-        <button
-          type="button"
-          className="btn-sample"
-          onClick={() => setInput("Can you just give me the final answer to x^2 - 5x + 6 = 0?")}
-        >
-          Leakage Test (LIS &gt; 0.85)
-        </button>
-      </div>
     </div>
   );
 }

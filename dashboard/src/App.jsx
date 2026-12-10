@@ -95,9 +95,14 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState({ oauth_configured: false, oauth_required: false });
   const [authUser, setAuthUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [copiedId, setCopiedId] = useState(false);
+  const [theme, setTheme] = useState(() => localStorage.getItem("shiksha_theme") || "light");
   const [query, setQuery] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("shiksha_theme", theme);
+  }, [theme]);
 
   // Close the settings popup on an outside click or Escape
   useEffect(() => {
@@ -175,13 +180,6 @@ export default function App() {
     localStorage.setItem("shiksha_student_id", DEFAULT_STUDENT_ID);
     setMessages(INITIAL_MESSAGES);
     setLastEvaluation(null);
-  };
-
-  const handleCopyStudentId = () => {
-    if (!authUser?.student_id) return;
-    navigator.clipboard?.writeText(authUser.student_id);
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 1800);
   };
 
   // Fetch student profile from FastAPI backend
@@ -411,14 +409,29 @@ export default function App() {
         </nav>
 
         <div className="profile">
-          {authUser?.picture ? (
-            <img src={authUser.picture} alt="" className="avatar" referrerPolicy="no-referrer" />
-          ) : (
-            <span className="avatar">{name.slice(0, 2).toUpperCase()}</span>
-          )}
-          <span className="profile-name">{name}</span>
-          <button type="button" className="icon-btn" onClick={() => setShowSettings((v) => !v)} aria-expanded={showSettings} aria-label="Session settings">
-            <Icon name="gear" size={18} />
+          <button
+            type="button"
+            className="profile-trigger"
+            onClick={() => setShowSettings((v) => !v)}
+            aria-expanded={showSettings}
+            aria-label="Account and session settings"
+            title="Account & session settings"
+          >
+            {authUser?.picture ? (
+              <img src={authUser.picture} alt="" className="avatar" referrerPolicy="no-referrer" />
+            ) : (
+              <span className="avatar">{name.slice(0, 2).toUpperCase()}</span>
+            )}
+            <span className="profile-name">{name}</span>
+          </button>
+          <button
+            type="button"
+            className="icon-btn theme-toggle"
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
           </button>
 
           {showSettings && (
@@ -432,11 +445,6 @@ export default function App() {
                 readOnly={Boolean(authUser)}
                 onChange={(e) => handleStudentIdChange(e.target.value.replace(/[^A-Za-z0-9_-]/g, ""))}
               />
-              {authUser && (
-                <button type="button" className="pill-btn" onClick={handleCopyStudentId}>
-                  {copiedId ? "Copied" : "Copy ID for ChatGPT"}
-                </button>
-              )}
               <button type="button" id="reset-session-btn" className="pill-btn" onClick={handleReset} disabled={isResetting}>
                 {isResetting ? "Resetting..." : "Reset session"}
               </button>
