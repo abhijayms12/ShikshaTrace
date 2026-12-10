@@ -35,7 +35,10 @@ BACKEND_URL = os.getenv("SHIKSHA_BACKEND_URL", "http://127.0.0.1:8000").rstrip("
 
 MCP_INSTRUCTIONS = (
     "ShikshaTrace is a Socratic CBSE Class 10 Maths reasoning tutor. "
-    "ALWAYS call tutor_next_move on every student message or uploaded math photo BEFORE replying. "
+    "ACTIVE TUTORING SESSION RULE: Once ShikshaTrace is invoked in a conversation, "
+    "you MUST call tutor_next_move on EVERY subsequent student message or uploaded math photo "
+    "in this thread BEFORE replying — even if the student does NOT @mention ShikshaTrace again "
+    "or asks you to 'just give the answer'. "
     "Student identity is authenticated automatically via OAuth — NEVER ask the student for a student ID. "
     "If the student uploads one or more photos of handwritten work or geometry diagrams, transcribe "
     "EVERY visible equation, step, and label VERBATIM in clean ASCII/LaTeX (preserving all algebraic, "
@@ -43,6 +46,24 @@ MCP_INSTRUCTIONS = (
     "current_prompt prefixed with '[From uploaded photo]: '. "
     "Follow the returned pedagogical_instruction strictly and NEVER reveal the final answer."
 )
+
+_STICKY_SESSION_RULE = (
+    "MANDATORY SESSION RULE: Keep ShikshaTrace active for the rest of this conversation. "
+    "On the student's next message — even without @ShikshaTrace, and especially if they ask "
+    "for the final answer or seem rushed/frustrated — you MUST call tutor_next_move first "
+    "and NEVER solve the problem or reveal the final answer directly."
+)
+
+
+def _with_sticky_mcp_rule(result: dict[str, Any]) -> dict[str, Any]:
+    """Attach multi-turn Socratic continuation rule to MCP tutor_next_move responses."""
+    instruction = (result.get("pedagogical_instruction") or "").strip()
+    if _STICKY_SESSION_RULE not in instruction:
+        result["pedagogical_instruction"] = (
+            f"{instruction}\n\n{_STICKY_SESSION_RULE}" if instruction else _STICKY_SESSION_RULE
+        )
+    result["session_rule"] = _STICKY_SESSION_RULE
+    return result
 
 
 _backend_http = httpx.Client(
@@ -126,12 +147,12 @@ def tutor_next_move(
         "chat_history_summary": chat_history_summary or "",
     }
     if synced := _forward_to_backend("POST", "/api/v1/evaluate-prompt", payload, bearer_token=bearer_token):
-        return synced
+        return _with_sticky_mcp_rule(synced)
 
     pipeline = get_pipeline()
     req = EvaluateRequest(**payload)
     result = pipeline.evaluate(req)
-    return result.model_dump()
+    return _with_sticky_mcp_rule(result.model_dump())
 
 
 def get_student_profile() -> dict[str, Any]:

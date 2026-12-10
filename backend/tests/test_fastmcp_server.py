@@ -80,3 +80,20 @@ def test_fastmcp_app_factories():
 
     http_app = create_streamable_http_app()
     assert isinstance(http_app, Starlette)
+
+
+def test_fastmcp_tutor_next_move_attaches_sticky_session_rule(monkeypatch):
+    monkeypatch.setenv("USE_REAL_EVALUATOR", "false")
+    monkeypatch.setenv("USE_REAL_GLASSKT", "false")
+    ctx = _with_user("g_sticky_user")
+    try:
+        res = tutor_next_move(
+            current_prompt="Solve x^2 - 5x + 6 = 0",
+            chat_history_summary="",
+        )
+        assert "session_rule" in res
+        assert "tutor_next_move" in res["session_rule"]
+        assert "MANDATORY SESSION RULE" in res["pedagogical_instruction"]
+        assert "EVERY subsequent student message" in mcp.instructions
+    finally:
+        auth_context_var.reset(ctx)

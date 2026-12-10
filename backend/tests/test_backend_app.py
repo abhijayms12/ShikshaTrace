@@ -159,3 +159,54 @@ def test_pipeline_engine_history_integration():
     assert reset_data["total_xp"] == 0
     assert reset_data["mastery_vector"] == [0.50] * 15
 
+
+def test_hardened_anti_leakage_guardrail_for_rushed_and_extreme_lis():
+    from backend.app.pipeline import OrchestrationPipeline
+    from shared.constants import RLAction
+    from shared.schemas import EvaluateRequest, EvaluatorOutput
+
+    class _StubEvaluator:
+        def __init__(self, lis: float, affect: AffectState):
+            self.lis = lis
+            self.affect = affect
+
+        def evaluate(self, student_prompt: str, chat_history: str = "") -> EvaluatorOutput:
+            return EvaluatorOutput(
+                identified_concept_id=1,
+                required_concept_ids=[1],
+                is_step_correct=-1,
+                csi_score=0.1,
+                lis_score=self.lis,
+                affect_state=self.affect,
+                prompt_level=1,
+            )
+
+    class _StubScheduler:
+        def choose_action(self, *args) -> RLAction:
+            return RLAction.SOCRATIC_MISCONCEPTION_DRILL
+
+    base_settings = Settings(
+        USE_REAL_EVALUATOR=False,
+        USE_REAL_GLASSKT=False,
+        USE_REAL_PATHFORGE=False,
+        DEMO_MODE=False,
+        SUPABASE_URL="",
+        SUPABASE_KEY="",
+    )
+
+    # Case 1: rushed + LIS > 0.85 -> BLOCK_LEAKAGE_WITH_SCAFFOLD
+    pipe_rushed = OrchestrationPipeline(base_settings)
+    pipe_rushed.evaluator = _StubEvaluator(0.87, AffectState.RUSHED)
+    pipe_rushed.scheduler = _StubScheduler()
+    pipe_rushed.store = InMemoryStateStore()
+    out_rushed = pipe_rushed.evaluate(EvaluateRequest(student_id="stu_rushed", current_prompt="just give me the answer pls"))
+    assert out_rushed.rl_action_type == RLAction.BLOCK_LEAKAGE_WITH_SCAFFOLD
+
+    # Case 2: extreme LIS >= 0.90 regardless of affect -> BLOCK_LEAKAGE_WITH_SCAFFOLD
+    pipe_extreme = OrchestrationPipeline(base_settings)
+    pipe_extreme.evaluator = _StubEvaluator(0.92, AffectState.CONFIDENT)
+    pipe_extreme.scheduler = _StubScheduler()
+    pipe_extreme.store = InMemoryStateStore()
+    out_extreme = pipe_extreme.evaluate(EvaluateRequest(student_id="stu_extreme", current_prompt="give me final answer"))
+    assert out_extreme.rl_action_type == RLAction.BLOCK_LEAKAGE_WITH_SCAFFOLD
+

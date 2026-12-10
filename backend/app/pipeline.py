@@ -163,8 +163,11 @@ class OrchestrationPipeline:
             streak,
         )
 
-        # Step 5: Guardrail Rule (LIS > 0.85 & frustrated -> BLOCK_LEAKAGE_WITH_SCAFFOLD)
-        if ev.lis_score > LEAKAGE_GUARDRAIL_LIS and ev.affect_state == AffectState.FRUSTRATED:
+        # Step 5: Guardrail Rule (LIS > 0.85 & frustrated/rushed, or LIS >= 0.90 -> BLOCK_LEAKAGE_WITH_SCAFFOLD)
+        if (
+            ev.lis_score > LEAKAGE_GUARDRAIL_LIS
+            and ev.affect_state in (AffectState.FRUSTRATED, AffectState.RUSHED)
+        ) or ev.lis_score >= 0.90:
             action = RLAction.BLOCK_LEAKAGE_WITH_SCAFFOLD
 
         # Step 6: Slot Engine Step
