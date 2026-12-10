@@ -7,7 +7,7 @@ const ROW_H = 82;
 const NODE_W = 215;
 const NODE_H = 48;
 
-export default function PrereqGraph({ profile }) {
+const PrereqGraph = React.memo(function PrereqGraph({ profile }) {
   const masteryVector = profile?.mastery_vector || new Array(15).fill(0.5);
   const bottleneckId = profile?.bottleneck_concept_id;
 
@@ -56,12 +56,6 @@ export default function PrereqGraph({ profile }) {
             >
               <path d="M0,1 L8,5 L0,9 z" fill="#64748b" />
             </marker>
-            <filter id="halo" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#0b0b0b" floodOpacity="0.45" />
-            </filter>
-            <filter id="node-shadow" x="-10%" y="-10%" width="120%" height="125%">
-              <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.08" />
-            </filter>
           </defs>
 
           {/* Chapter Column Headers */}
@@ -119,7 +113,6 @@ export default function PrereqGraph({ profile }) {
                     fill={blocking ? "#0b0b0b" : "#ffffff"}
                     stroke={blocking ? "#0b0b0b" : color}
                     strokeWidth={blocking ? 2.6 : 1.75}
-                    filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
                   />
                   <text x="18" y="21" className="node-name">
                     {c.id}. {c.name}
@@ -140,4 +133,6 @@ export default function PrereqGraph({ profile }) {
       </div>
     </div>
   );
-}
+});
+
+export default PrereqGraph;

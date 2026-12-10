@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -11,25 +11,31 @@ import {
 } from "recharts";
 import { CONCEPTS, masteryColor } from "./concepts.js";
 
-export default function MasteryHUD({ profile }) {
+const MasteryHUD = React.memo(function MasteryHUD({ profile }) {
   const masteryVector = profile?.mastery_vector || new Array(15).fill(0.5);
   const bottleneckId = profile?.bottleneck_concept_id;
-  const bottleneckName = profile?.bottleneck_concept_name;
 
-  const data = CONCEPTS.map((c) => {
-    const val = typeof masteryVector[c.id] === "number" ? masteryVector[c.id] : 0.5;
-    const isBottleneck = c.id === bottleneckId;
-    return {
-      id: c.id,
-      name: c.name,
-      chapter: c.chapter,
-      mastery: val,
-      isBottleneck,
-      displayName: isBottleneck ? `★ ${c.name}` : c.name,
-    };
-  });
+  const data = useMemo(
+    () =>
+      CONCEPTS.map((c) => {
+        const val = typeof masteryVector[c.id] === "number" ? masteryVector[c.id] : 0.5;
+        const isBottleneck = c.id === bottleneckId;
+        return {
+          id: c.id,
+          name: c.name,
+          chapter: c.chapter,
+          mastery: val,
+          isBottleneck,
+          displayName: isBottleneck ? `★ ${c.name}` : c.name,
+        };
+      }),
+    [masteryVector, bottleneckId]
+  );
 
-  const bottleneckConcept = CONCEPTS.find((c) => c.id === bottleneckId);
+  const bottleneckConcept = useMemo(
+    () => CONCEPTS.find((c) => c.id === bottleneckId),
+    [bottleneckId]
+  );
 
   return (
     <div className="card mastery-hud-card" id="mastery-hud">
@@ -145,7 +151,7 @@ export default function MasteryHUD({ profile }) {
                 
               }}
             />
-            <Bar dataKey="mastery" radius={[0, 12, 12, 0]} isAnimationActive={true} animationDuration={700}>
+            <Bar dataKey="mastery" radius={[0, 12, 12, 0]} isAnimationActive={false}>
               {data.map((d) => (
                 <Cell
                   key={d.id}
@@ -160,4 +166,6 @@ export default function MasteryHUD({ profile }) {
       </div>
     </div>
   );
-}
+});
+
+export default MasteryHUD;

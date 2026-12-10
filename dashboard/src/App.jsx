@@ -58,6 +58,28 @@ const INITIAL_MESSAGES = [
   },
 ];
 
+function hasProfileChanged(prev, next) {
+  if (!prev || !next) return prev !== next;
+  if (
+    prev.student_id !== next.student_id ||
+    prev.total_xp !== next.total_xp ||
+    prev.error_streak !== next.error_streak ||
+    prev.current_level !== next.current_level ||
+    prev.bottleneck_concept_id !== next.bottleneck_concept_id ||
+    prev.affect_state !== next.affect_state ||
+    (prev.history?.length || 0) !== (next.history?.length || 0)
+  ) {
+    return true;
+  }
+  const pm = prev.mastery_vector || [];
+  const nm = next.mastery_vector || [];
+  if (pm.length !== nm.length) return true;
+  for (let i = 0; i < nm.length; i += 1) {
+    if (pm[i] !== nm[i]) return true;
+  }
+  return false;
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState(() => window.location.hash.slice(1).match(/^(mastery|graph|tutor|history)$/)?.[0] || "overview");
   const [studentId, setStudentId] = useState(
@@ -166,27 +188,38 @@ export default function App() {
   const fetchProfile = useCallback(async (id = studentIdRef.current) => {
     try {
       const data = await getStudentProfile(id);
-      setProfile(data);
-      setIsBackendOnline(true);
-      setErrorMessage(null);
+      setProfile((prev) => (hasProfileChanged(prev, data) ? data : prev));
+      setIsBackendOnline((prev) => (prev ? prev : true));
+      setErrorMessage((prev) => (prev === null ? prev : null));
     } catch (err) {
-      setIsBackendOnline(false);
+      setIsBackendOnline((prev) => (prev ? false : prev));
       if (err instanceof ApiError && err.status !== 404) {
         // keep old profile or cold start
       }
     }
   }, []);
 
-  // Poll GET /api/v1/student/{id}/profile every 3 seconds
+  // Poll GET /api/v1/student/{id}/profile every 3 seconds when tab is visible
   useEffect(() => {
     if (DEMO || authLoading) return;
     if (authStatus.oauth_required && !authUser) return;
     fetchProfile(studentId);
     const interval = setInterval(() => {
-      fetchProfile(studentIdRef.current);
+      if (!document.hidden) {
+        fetchProfile(studentIdRef.current);
+      }
     }, POLL_INTERVAL_MS);
+    const onVisibility = () => {
+      if (!document.hidden) {
+        fetchProfile(studentIdRef.current);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [studentId, fetchProfile, authLoading, authStatus.oauth_required, authUser]);
 
   // Update student ID handler

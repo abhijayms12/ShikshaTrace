@@ -166,7 +166,7 @@ function Chapters({ mastery, profile, turns }) {
   );
 }
 
-export default function Overview({ profile, onSeeHistory }) {
+const Overview = React.memo(function Overview({ profile, onSeeHistory }) {
   const mastery = profile?.mastery_vector || new Array(15).fill(0.5);
   const history = profile?.history || [];
   const bottleneckId = profile?.bottleneck_concept_id;
@@ -179,4 +179,6 @@ export default function Overview({ profile, onSeeHistory }) {
       <Chapters mastery={mastery} profile={profile} turns={history.length} />
     </div>
   );
-}
+});
+
+export default Overview;

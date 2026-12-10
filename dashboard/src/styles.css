@@ -23,7 +23,6 @@ body {
     radial-gradient(ellipse 60% 45% at 62% 0%, #ffffff 0%, transparent 70%),
     radial-gradient(ellipse 45% 60% at 100% 90%, #f4f4f4 0%, transparent 70%),
     linear-gradient(135deg, #cfcfcf, #e6e6e6 55%, #d2d2d2);
-  background-attachment: fixed;
 }
 
 button, input, textarea { font: inherit; color: inherit; }
@@ -40,8 +39,8 @@ h3 { font-weight: 500; font-size: 1rem; }
   display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px;
   max-width: 1520px; margin: 24px auto; padding: 24px; width: calc(100% - 32px);
   min-height: calc(100vh - 48px);
-  background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 40px;
-  backdrop-filter: blur(24px); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.12);
+  background: rgba(246, 246, 246, 0.90); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 40px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.09);
 }
 .sidebar {
   display: flex; flex-direction: column; background: var(--card); border-radius: var(--r-lg);
@@ -137,11 +136,9 @@ h3 { font-weight: 500; font-size: 1rem; }
 .orb {
   width: min(190px, 80%); aspect-ratio: 1; margin: 20px auto; border-radius: 47% 53% 50% 50% / 52% 48% 52% 48%; display: grid; place-items: center;
   background: radial-gradient(circle at 50% 50%, #e9eef2 0 24%, #7d8790 30%, transparent 34%), radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.55), transparent 28%), radial-gradient(circle, transparent 56%, rgba(255, 255, 255, 0.35) 70%, #fff 73%, transparent 74%);
-  animation: wobble 9s ease-in-out infinite;
 }
 .orb span { color: #0b0b0b; font-size: 1.1rem; }
-@keyframes wobble { 50% { border-radius: 53% 47% 46% 54% / 46% 54% 46% 54%; transform: rotate(8deg); } }
-@media (prefers-reduced-motion: reduce) { .orb, .tab-panel-animate { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tab-panel-animate { animation: none; } }
 .bn-name { margin-top: auto; font-size: 0.95rem; overflow-wrap: anywhere; }
 .bn-sub { color: #a6a6a6; font-size: 0.75rem; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
 .bn-question { margin-top: 12px; font-size: 0.82rem; color: #dcdcdc; }

@@ -18,7 +18,7 @@ function formatTime(isoString) {
 /**
  * Responsive turn history table displaying evaluation diagnostics and XP.
  */
-export default function HistoryTable({ history = [] }) {
+const HistoryTable = React.memo(function HistoryTable({ history = [] }) {
   if (!history || history.length === 0) {
     return (
       <div className="card history-card" id="history-section">
@@ -130,5 +130,7 @@ export default function HistoryTable({ history = [] }) {
       </div>
     </div>
   );
-}
+});
+
+export default HistoryTable;
 
