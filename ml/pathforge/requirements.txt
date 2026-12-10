@@ -1,0 +1,4 @@
+# Optional dependencies for training and running the learned scheduler.
+gymnasium>=0.29,<2
+stable-baselines3>=2.3,<3
+numpy>=1.26
