@@ -1,7 +1,22 @@
 import json
+import pytest
 from backend.app.main import create_app
 from backend.app.mcp_server import ShikshaTraceMCPServer
 from fastapi.testclient import TestClient
+
+
+@pytest.fixture(autouse=True)
+def _use_mock_pipeline(monkeypatch):
+    """Ensure MCP JSON-RPC unit tests run deterministically against mocks regardless of .env."""
+    for key, val in {
+        "USE_REAL_EVALUATOR": "false",
+        "USE_REAL_GLASSKT": "false",
+        "USE_REAL_PATHFORGE": "false",
+        "REDIS_URL": "",
+        "SUPABASE_URL": "",
+        "SUPABASE_KEY": "",
+    }.items():
+        monkeypatch.setenv(key, val)
 
 
 def test_mcp_initialize_and_tools_list():
