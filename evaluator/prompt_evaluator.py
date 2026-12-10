@@ -165,10 +165,11 @@ class GroqPromptEvaluator:
             return self.cache[key].model_copy(deep=True)
 
         problem = self._matching_problem(f"{current_prompt} {chat_history_summary}")
+        summary = chat_history_summary.strip()[:350]
         payload = (
             f"Q-Matrix: {json.dumps(self.q_matrix['concepts'], ensure_ascii=False)}\n"
             f"Known problem context: {json.dumps(problem, ensure_ascii=False) if problem else 'No matching gold problem.'}\n"
-            f"Recent chat summary: {chat_history_summary or 'None'}\n"
+            f"Recent chat summary: {summary or 'None'}\n"
             f"Student prompt: {current_prompt}"
         )
         raw = self.client.extract_json(SYSTEM_PROMPT, payload)

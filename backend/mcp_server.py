@@ -44,8 +44,9 @@ MCP_INSTRUCTIONS = (
     "EVERY visible equation, step, and label VERBATIM in clean ASCII/LaTeX (preserving all algebraic, "
     "sign, and arithmetic mistakes exactly as written — NEVER correct or simplify them) into "
     "current_prompt prefixed with '[From uploaded photo]: '. "
-    "Always pass the current math problem and the Socratic question you just asked in chat_history_summary "
-    "so the evaluator can accurately verify short student replies (e.g. '-3 and -2' or 'x = 3'). "
+    "Always pass ONLY a concise 1-2 line summary (max ~200 chars: the active math problem and the single "
+    "Socratic question you just asked) in chat_history_summary — never paste the full conversation — "
+    "so the evaluator can verify short student replies (e.g. '-3 and -2' or 'x = 3') with minimal tokens. "
     "Follow the returned pedagogical_instruction strictly and NEVER reveal the final answer."
 )
 
