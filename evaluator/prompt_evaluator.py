@@ -16,7 +16,8 @@ from evaluator.verifier import verify_step
 SYSTEM_PROMPT = """You diagnose CBSE Class 10 mathematics prompts for Chapters 4, 5 and 7.
 Return one JSON object with keys: prompt_category, identified_concept_id,
 required_concept_ids, estimated_difficulty, csi_score, lis_score,
-has_hypothesis_or_self_check, affect_state, student_lhs_expr, student_rhs_expr.
+has_hypothesis_or_self_check, affect_state, student_lhs_expr, student_rhs_expr,
+step_verdict.
 
 Allowed categories: STEP_ATTEMPT, CONCEPTUAL_DOUBT, PROBLEM_PASTE_LEAKAGE,
 GENERAL_OR_META. Concept IDs are locked: 0-4 Quadratic Equations, 5-9
@@ -42,7 +43,13 @@ Scoring definitions:
   (judge primarily from the CURRENT student prompt, not older turns).
 - has_hypothesis_or_self_check: true if the student states their own reasoning or
   asks to verify their own setup/answer.
-Do not return a correctness verdict: the application verifies expressions with SymPy."""
+- step_verdict: integer in {-1, 0, 1}. When prompt_category is STEP_ATTEMPT and the
+  student proposes a concrete answer or sub-step (including short Socratic replies like
+  "-3 and -2", "x = 3", or "take x common"), set step_verdict to 1 if mathematically
+  correct given the problem/chat summary, or 0 if mathematically wrong. Set -1 if no
+  verifiable step/answer was attempted (e.g. CONCEPTUAL_DOUBT, GENERAL_OR_META, or
+  purely asking for the answer). SymPy still overrides this whenever algebraic
+  expressions are extracted."""
 
 
 class GroqPromptEvaluator:
@@ -120,7 +127,18 @@ class GroqPromptEvaluator:
         rhs = data.get("student_rhs_expr")
         if not isinstance(lhs, str) or not isinstance(rhs, str):
             lhs = rhs = None
-        correctness = -1 if is_unverifiable_category else verify_step(prompt, concept_id, lhs, rhs)
+        if is_unverifiable_category:
+            correctness = -1
+        else:
+            sympy_verdict = verify_step(prompt, concept_id, lhs, rhs)
+            if sympy_verdict != -1:
+                correctness = sympy_verdict
+            else:
+                try:
+                    llm_verdict = int(data.get("step_verdict", -1))
+                except (TypeError, ValueError):
+                    llm_verdict = -1
+                correctness = llm_verdict if llm_verdict in (-1, 0, 1) else -1
 
         affect_text = str(data.get("affect_state", "confused")).lower()
         try:
