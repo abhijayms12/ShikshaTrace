@@ -86,21 +86,23 @@ function BottleneckCard({ mastery, bottleneckId }) {
   return (
     <section className="panel dark bottleneck-card" aria-label="Active bottleneck concept">
       <h2>Bottleneck c*</h2>
-      <div className="orb" aria-hidden="true">
-        <span>{c ? `${pct(mastery[c.id] ?? 0.5)}%` : ""}</span>
+      <div key={bottleneckId ?? "none"} className="bottleneck-swap" style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+        <div className="orb" aria-hidden="true">
+          <span>{c ? `${pct(mastery[c.id] ?? 0.5)}%` : ""}</span>
+        </div>
+        {c ? (
+          <>
+            <p className="bn-name">{c.name.replaceAll("_", " ")}</p>
+            <p className="bn-sub">{shortChapter(c.chapter)} · concept {c.id}</p>
+            <p className="bn-question">{c.socratic_guiding_question}</p>
+          </>
+        ) : (
+          <>
+            <p className="bn-name">No bottleneck yet</p>
+            <p className="bn-sub">It appears after the first verified step.</p>
+          </>
+        )}
       </div>
-      {c ? (
-        <>
-          <p className="bn-name">{c.name.replaceAll("_", " ")}</p>
-          <p className="bn-sub">{shortChapter(c.chapter)} · concept {c.id}</p>
-          <p className="bn-question">{c.socratic_guiding_question}</p>
-        </>
-      ) : (
-        <>
-          <p className="bn-name">No bottleneck yet</p>
-          <p className="bn-sub">It appears after the first verified step.</p>
-        </>
-      )}
     </section>
   );
 }

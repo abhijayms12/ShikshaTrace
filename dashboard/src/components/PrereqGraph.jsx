@@ -31,7 +31,7 @@ const PrereqGraph = React.memo(function PrereqGraph({ profile }) {
           </p>
         </div>
         {profile?.bottleneck_concept_name && (
-          <div className="bottleneck-pill">
+          <div key={bottleneckId} className="bottleneck-pill bottleneck-swap">
             <span className="dot" />
             <span>Bottleneck: <strong>{profile.bottleneck_concept_name}</strong></span>
           </div>

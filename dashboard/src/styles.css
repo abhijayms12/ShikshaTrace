@@ -90,8 +90,27 @@ h3 { font-weight: 500; font-size: 1rem; }
 .pill-btn { border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-size: 0.82rem; text-align: center; text-decoration: none; color: var(--ink); background: #fff; }
 .pill-btn.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
 
-.tab-panel-animate { animation: rise 0.35s ease both; }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.tab-panel-animate {
+  animation: tabFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.bottleneck-swap {
+  animation: bottleneckSwap 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes bottleneckSwap {
+  from { opacity: 0; transform: scale(0.97) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.graph-node rect,
+.graph-node text,
+.graph-svg line {
+  transition: fill 0.35s ease, stroke 0.35s ease, stroke-width 0.35s ease;
+}
 
 /* ---- overview ---- */
 .overview {
@@ -138,7 +157,7 @@ h3 { font-weight: 500; font-size: 1rem; }
   background: radial-gradient(circle at 50% 50%, #e9eef2 0 24%, #7d8790 30%, transparent 34%), radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.55), transparent 28%), radial-gradient(circle, transparent 56%, rgba(255, 255, 255, 0.35) 70%, #fff 73%, transparent 74%);
 }
 .orb span { color: #0b0b0b; font-size: 1.1rem; }
-@media (prefers-reduced-motion: reduce) { .tab-panel-animate { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tab-panel-animate, .bottleneck-swap { animation: none; } }
 .bn-name { margin-top: auto; font-size: 0.95rem; overflow-wrap: anywhere; }
 .bn-sub { color: #a6a6a6; font-size: 0.75rem; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.25); }
 .bn-question { margin-top: 12px; font-size: 0.82rem; color: #dcdcdc; }

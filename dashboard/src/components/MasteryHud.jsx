@@ -66,7 +66,7 @@ const MasteryHUD = React.memo(function MasteryHUD({ profile }) {
 
       {/* Prominent Bottleneck Alert Badge */}
       {bottleneckId !== null && bottleneckId !== undefined && bottleneckConcept && (
-        <div className="bottleneck-alert-banner">
+        <div key={bottleneckId} className="bottleneck-alert-banner bottleneck-swap">
           <div className="bottleneck-alert-icon">c*</div>
           <div className="bottleneck-alert-text">
             <strong>Active Prerequisite Bottleneck (c*): Concept {bottleneckId} — {bottleneckConcept.name}</strong>
