@@ -28,7 +28,7 @@ export default function HistoryTable({ history = [] }) {
         </div>
         <div className="history-empty">
           <p>No interaction history yet for this student.</p>
-          <small>Submit a prompt on the left to see live evaluation diagnostics, LIS/CSI metrics, and earned XP.</small>
+          <small>Ask the tutor a question to see live evaluation diagnostics, LIS/CSI metrics, and earned XP.</small>
         </div>
       </div>
     );
@@ -94,7 +94,7 @@ export default function HistoryTable({ history = [] }) {
                     </span>
                   </td>
                   <td className="col-metric">
-                    <span className="metric-score" style={{ color: entry.csi_score >= 0.7 ? "#1F6E43" : "#4A5D4E" }}>
+                    <span className="metric-score" style={{ color: entry.csi_score >= 0.7 ? "#0b0b0b" : "#6b6b6b" }}>
                       {(entry.csi_score ?? 0).toFixed(2)}
                     </span>
                   </td>
@@ -106,8 +106,8 @@ export default function HistoryTable({ history = [] }) {
                           entry.lis_score > 0.85
                             ? "#B91C1C"
                             : entry.lis_score > 0.5
-                            ? "#C27803"
-                            : "#1F6E43",
+                            ? "#b45309"
+                            : "#0b0b0b",
                         fontWeight: entry.lis_score > 0.85 ? "700" : "400",
                       }}
                     >

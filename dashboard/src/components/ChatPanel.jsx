@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import katex from "katex";
+import Icon from "./Icons.jsx";
 
 /**
  * Parses a string for inline ($...$) and display ($$...$$) KaTeX math expressions,
@@ -79,7 +80,7 @@ export default function ChatPanel({
 
   // Auto-scroll to bottom on message update
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages, isLoading]);
 
   const handleFileChange = (e) => {
@@ -146,7 +147,7 @@ export default function ChatPanel({
       {/* Socratic Guardrail Banner */}
       {isGuardrailTriggered && (
         <div className="guardrail-banner alert-warning" role="alert">
-          <div className="guardrail-icon">🛡️</div>
+          <div className="guardrail-icon">!</div>
           <div className="guardrail-content">
             <strong>Socratic Guardrail Triggered</strong>
             <p>
@@ -168,7 +169,7 @@ export default function ChatPanel({
               className={`message-row ${isUser ? "message-user" : "message-assistant"}`}
             >
               <div className="message-avatar">
-                {isUser ? "🧑‍🎓" : "🏛️"}
+                {isUser ? "You" : "ST"}
               </div>
               <div className="message-body">
                 <div className="message-bubble">
@@ -231,7 +232,7 @@ export default function ChatPanel({
 
         {isLoading && (
           <div className="message-row message-assistant">
-            <div className="message-avatar">🏛️</div>
+            <div className="message-avatar">ST</div>
             <div className="message-bubble message-loading">
               <span className="typing-dot" />
               <span className="typing-dot" />
@@ -298,7 +299,7 @@ export default function ChatPanel({
             title="Upload a photo of your handwritten math step or geometry diagram"
             aria-label="Upload math photo"
           >
-            📷
+            <Icon name="camera" />
           </button>
           <textarea
             ref={inputRef}
@@ -314,7 +315,7 @@ export default function ChatPanel({
             placeholder={
               selectedImage
                 ? "Add an optional question about your photo, or press Send ↵..."
-                : "Type your math step or upload a photo 📷... (e.g. For $x^2 - 5x + 6 = 0$, I split $-5x$ into...)"
+                : "Type your math step or upload a photo... (e.g. For $x^2 - 5x + 6 = 0$, I split $-5x$ into...)"
             }
             className="chat-textarea"
             disabled={isLoading}
@@ -329,7 +330,7 @@ export default function ChatPanel({
           </button>
         </div>
         <div className="input-hint">
-          <span>Enter to send &bull; Shift + Enter for new line &bull; 📷 PNG/JPG/WebP up to 5 MB</span>
+          <span>Enter to send &bull; Shift + Enter for new line &bull; PNG/JPG/WebP up to 5 MB</span>
         </div>
       </form>
 

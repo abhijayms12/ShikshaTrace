@@ -27,7 +27,7 @@ export default function PrereqGraph({ profile }) {
         <div>
           <h2>Prerequisite Knowledge Graph</h2>
           <p className="card-subtitle">
-            CBSE 3-Chapter Concept Dependencies. Directed arrows indicate prerequisites; glowing amber ring marks the active bottleneck (c*).
+            CBSE 3-Chapter Concept Dependencies. Directed arrows indicate prerequisites; the black node marks the active bottleneck (c*).
           </p>
         </div>
         {profile?.bottleneck_concept_name && (
@@ -57,7 +57,7 @@ export default function PrereqGraph({ profile }) {
               <path d="M0,1 L8,5 L0,9 z" fill="#64748b" />
             </marker>
             <filter id="halo" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#d97706" floodOpacity="0.45" />
+              <feDropShadow dx="0" dy="2" stdDeviation="4" floodColor="#0b0b0b" floodOpacity="0.45" />
             </filter>
             <filter id="node-shadow" x="-10%" y="-10%" width="120%" height="125%">
               <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.08" />
@@ -88,7 +88,7 @@ export default function PrereqGraph({ profile }) {
                   y1={src.y + NODE_H}
                   x2={dst.x + NODE_W / 2}
                   y2={dst.y}
-                  stroke={p === bottleneckId ? "#d97706" : "#94a3b8"}
+                  stroke={p === bottleneckId ? "#0b0b0b" : "#94a3b8"}
                   strokeWidth={p === bottleneckId ? "2.2" : "1.6"}
                   strokeDasharray={p === bottleneckId ? "5,3" : "none"}
                   markerEnd="url(#arrow)"
@@ -115,20 +115,20 @@ export default function PrereqGraph({ profile }) {
                   <rect
                     width={NODE_W}
                     height={NODE_H}
-                    rx="12"
-                    fill={blocking ? "#FEF3C7" : "#EEF2F6"}
-                    stroke={blocking ? "#D97706" : color}
+                    rx="24"
+                    fill={blocking ? "#0b0b0b" : "#ffffff"}
+                    stroke={blocking ? "#0b0b0b" : color}
                     strokeWidth={blocking ? 2.6 : 1.75}
                     filter={blocking ? "url(#halo)" : "url(#node-shadow)"}
                   />
-                  <text x="12" y="21" className="node-name">
+                  <text x="18" y="21" className="node-name">
                     {c.id}. {c.name}
                   </text>
-                  <text x="12" y="38" className="node-val" fill={color}>
+                  <text x="18" y="38" className="node-val" fill={blocking ? "#ffffff" : color}>
                     Mastery: {m.toFixed(2)}
                   </text>
                   {blocking && (
-                    <text x={NODE_W - 12} y="38" textAnchor="end" className="node-badge" fill="#b45309">
+                    <text x={NODE_W - 18} y="38" textAnchor="end" className="node-badge" fill="#ffffff">
                       [c*]
                     </text>
                   )}
