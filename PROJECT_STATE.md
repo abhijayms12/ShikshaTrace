@@ -6,7 +6,7 @@
 ---
 
 ## 1. Executive Summary
-- **Current Phase:** Member 1 (GlassKT) 100% Complete & Merged across all benchmarks (Synthetic, ASSIST2009, ASSIST2015) and handbook studies (PRs #1-#12, #14, #15 merged into `main`). Next Phase: Member 2 (PathForge PPO Scheduler) & Member 3 (Adversarial Benchmark Audit).
+- **Current Phase:** Full end-to-end system (GlassKT, PathForge PPO, Groq+SymPy Evaluator, FastAPI/FastMCP OAuth 2.1, Normalized Supabase DB, React Dashboard) and complete IEEE conference paper (`paper/main.tex`, `paper/main.pdf`, `paper/references.bib`, 6 figures in `paper/figures/`) completed and verified.
 - **Architectural Paradigm:** **Dual-Mode Architecture**
   - **Mode 1 (Primary / Teaching):** FastMCP host bridge (`backend/mcp_server.py`, runnable with SSE, streamable HTTP, or stdio) exposing `tutor_next_move`, `get_student_profile`, and `reset_student` to ChatGPT plugins and LLM clients.
   - **Mode 2 (Demonstration & Analytics):** Live React companion split-screen platform (`dashboard/`, Vite + React 18 + Recharts + KaTeX on port 5173).
