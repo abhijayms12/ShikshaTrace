@@ -6,7 +6,7 @@
 ---
 
 ## 1. Executive Summary
-- **Current Phase:** Full end-to-end system (GlassKT, PathForge PPO, Groq+SymPy Evaluator, FastAPI/FastMCP OAuth 2.1, Normalized Supabase DB, React Dashboard) and complete paper in both IEEE conference (`paper/main.tex`, `paper/main.pdf`) and IEEE Access (`paper/access.tex`) formats with all 6 figures in `paper/figures/` completed and verified.
+- **Current Phase:** Full end-to-end system (GlassKT, PathForge PPO, Groq+SymPy Evaluator, FastAPI/FastMCP OAuth 2.1, Normalized Supabase DB, React Dashboard), updated public-ready `README.md`, and complete paper in both IEEE conference (`paper/main.tex`, `paper/main.pdf`) and IEEE Access (`paper/access.tex`) formats with all 6 figures in `paper/figures/` completed and verified.
 - **Architectural Paradigm:** **Dual-Mode Architecture**
   - **Mode 1 (Primary / Teaching):** FastMCP host bridge (`backend/mcp_server.py`, runnable with SSE, streamable HTTP, or stdio) exposing `tutor_next_move`, `get_student_profile`, and `reset_student` to ChatGPT plugins and LLM clients.
   - **Mode 2 (Demonstration & Analytics):** Live React companion split-screen platform (`dashboard/`, Vite + React 18 + Recharts + KaTeX on port 5173).
